@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MY REFLECTION IS LATE!</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden}
+h1{font-size:clamp(19px,5vw,30px);color:#67e8f9;text-shadow:0 0 18px #06b6d4;margin:8px}
+#hook{color:#fde68a;font-weight:700;font-size:clamp(13px,3.5vw,17px)}
+#hud{display:flex;gap:14px;font-size:clamp(13px,4vw,18px);font-weight:700;margin:6px;flex-wrap:wrap;justify-content:center}
+#hud .lives{color:#f87171}#hud .combo{color:#4ade80}
+canvas{background:linear-gradient(#0b1030,#172554);border:2px solid #06b6d4;border-radius:12px;touch-action:none;max-width:96vw}
+button{background:#06b6d4;color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;min-height:48px}
+#over{display:none;text-align:center;padding:10px}#over p{margin:8px;font-size:18px}
+#rank{color:#fde68a;font-weight:800}
+</style></head><body>
+<h1>🪞 MY REFLECTION IS LATE!</h1><div id="hook">Your reflection is three seconds late.</div>
+<div id="hud"><span>⭐ <span id="score">0</span></span><span class="combo" id="combo"></span><span>⏱ <span id="time">0</span>s</span><span class="lives" id="lives">❤️❤️❤️</span><span>🏆 <span id="best">0</span></span></div>
+<canvas id="c" width="420" height="560"></canvas>
+<div id="over"><p id="overmsg"></p><p id="rank"></p><button id="again">▶ ONE MORE TRY</button> <button id="share">📋 COPY RESULT</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=420,H=560;
+let S,raf,last;
+const best=+localStorage.getItem('mrl_best')||0;document.getElementById('best').textContent=best;
+const crown=+localStorage.getItem('mrl_crown')||0;
+function beep(f,d){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.08));o.start();o.stop(a.currentTime+(d||.08))}catch(e){}}
+function reset(){
+ S={t:0,score:0,lives:3,combo:0,comboT:0,over:false,win:false,px:W/2-70,py:H/2,keys:{},hist:[],twin:{x:W/2+70,y:H/2},evil:false,trans:0,decoys:[],stars:[],shards:[],parts:[],bubbles:[],cracks:0,pop:'',popT:0,invuln:0,nearCD:0,shardT:3,goldT:9,shake:0,phase:0};
+ for(let i=0;i<26;i++)S.bubbles.push({x:Math.random()*W,y:Math.random()*H,r:2+Math.random()*5,v:.3+Math.random()*.8,ph:Math.random()*6});
+ spawnStar();spawnStar();spawnStar();
+ document.getElementById('over').style.display='none';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function spawnStar(gold){S.stars.push({x:26+Math.random()*(W-52),y:36+Math.random()*(H-80),r:gold?16:12,gold:!!gold,ph:Math.random()*6,life:gold?5:999})}
+function spawnShard(){const a=Math.random()*6.28;S.shards.push({x:20+Math.random()*(W-40),y:-20,vy:120+Math.random()*70+ S.t*1.2,vx:Math.sin(a)*30,ph:Math.random()*6})}
+function spawnDecoy(){S.decoys.push({x:W/2+40+Math.random()*140,y:60+Math.random()*(H-140),vx:(Math.random()<.5?-1:1)*(40+Math.random()*40),vy:(Math.random()<.5?-1:1)*30,r:17,ph:Math.random()*6})}
+function burst(px,py,col,n){for(let i=0;i<(n||10);i++){const a=Math.random()*6.28,s=40+Math.random()*120;S.parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.5,col})}}
+function popup(t){S.pop=t;S.popT=1.1}
+function hurt(srcx,srcy){
+ if(S.invuln>0||S.over)return;S.lives--;S.invuln=1.6;S.shake=8;S.combo=0;burst(S.px,S.py,'#f87171',16);beep(110,.25);popup('SWAPPED!');
+ if(S.lives<=0){gameOver(false)}else{S.twin.x=W-srcx;S.twin.y=srcy}
+}
+function gameOver(win){
+ S.over=true;S.win=win;
+ if(win)localStorage.setItem('mrl_crown',1);
+ if(S.score>best)localStorage.setItem('mrl_best',S.score);
+ const msgs=win?['YOU OUTRAN YOURSELF. LITERALLY.']:["YOU ARE THE REFLECTION NOW.","IT WEARS YOUR FACE BETTER.","Mirror: 1. You: furniture."];
+ document.getElementById('overmsg').textContent=win?msgs[0]:msgs[Math.floor(Math.random()*msgs.length)];
+ const r=S.score>=400?'👑 MIRROR ROYALTY':S.score>=260?'🥇 CERTIFIED ORIGINAL':S.score>=150?'🥈 MOSTLY YOU':S.score>=70?'🥉 COPYABLE':'🪞 STILL LOADING…';
+ document.getElementById('rank').textContent='Rank: '+r+' — Score '+S.score;
+ document.getElementById('over').style.display='block';beep(win?660:90,.3);
+}
+let ptr=null;
+cv.addEventListener('pointerdown',e=>{ptr=e;movePtr(e)});cv.addEventListener('pointermove',e=>{if(ptr)movePtr(e)});addEventListener('pointerup',()=>ptr=null);
+function movePtr(e){const r=cv.getBoundingClientRect();S.px=(e.clientX-r.left)*W/r.width;S.py=(e.clientY-r.top)*H/r.height}
+addEventListener('keydown',e=>{if(S)S.keys[e.key.toLowerCase()]=1});addEventListener('keyup',e=>{if(S)S.keys[e.key.toLowerCase()]=0});
+function step(dt){
+ S.t+=dt;if(S.popT>0)S.popT-=dt;if(S.invuln>0)S.invuln-=dt;if(S.nearCD>0)S.nearCD-=dt;if(S.comboT>0){S.comboT-=dt;if(S.comboT<=0)S.combo=0}
+ if(S.shake>0)S.shake*=Math.pow(.001,dt);
+ const sp=260;let mx=0,my=0;
+ if(S.keys['arrowleft']||S.keys['a'])mx-=1;if(S.keys['arrowright']||S.keys['d'])mx+=1;if(S.keys['arrowup']||S.keys['w'])my-=1;if(S.keys['arrowdown']||S.keys['s'])my+=1;
+ if(mx||my){S.px+=mx*sp*dt;S.py+=my*sp*dt}
+ S.px=Math.max(18,Math.min(W-18,S.px));S.py=Math.max(24,Math.min(H-18,S.py));
+ S.hist.push({x:S.px,y:S.py});if(S.hist.length>200)S.hist.shift();
+ // phases
+ if(!S.evil&&S.trans===0&&S.t>=12){S.trans=.7;popup('IT STOPPED!');beep(180,.2)}
+ if(S.trans>0){S.trans-=dt;if(S.trans<=0){S.evil=true;S.cracks=1;popup('NOT COPYING!');beep(90,.3)}}
+ if(S.evil&&S.phase<1&&S.t>=27){S.phase=1;S.cracks=2;spawnDecoy();spawnDecoy();popup('FAKES!')}
+ if(S.evil&&S.phase<2&&S.t>=42){S.phase=2;S.cracks=3;spawnDecoy();popup('IT MULTIPLIED!')}
+ // twin
+ if(!S.evil&&S.trans===0){const idx=Math.max(0,S.hist.length-1-Math.floor(.55*60));const h=S.hist[idx]||{x:S.px,y:S.py};S.twin.x=W-h.x;S.twin.y=h.y}
+ else if(S.evil){const dx=S.px-S.twin.x,dy=S.py-S.twin.y,d=Math.hypot(dx,dy)||1,ts=105+S.t*1.6+(S.phase>=2?35:0);S.twin.x+=dx/d*ts*dt;S.twin.y+=dy/d*ts*dt;
+  if(d<30)hurt(S.twin.x,S.twin.y);
+  else if(d<52&&S.nearCD<=0){S.nearCD=1.2;S.score+=5;popup('SO CLOSE!');beep(880,.06)}}
+ // decoys
+ for(const d of S.decoys){d.x+=d.vx*dt;d.y+=d.vy*dt;if(d.x<20||d.x>W-20)d.vx*=-1;if(d.y<30||d.y>H-20)d.vy*=-1;
+  if(Math.hypot(d.x-S.px,d.y-S.py)<30){d.dead=true;burst(d.x,d.y,'#c4b5fd',12);S.score+=15;popup('FAKE!');beep(520,.08)}}
+ S.decoys=S.decoys.filter(d=>!d.dead);
+ // stars
+ for(const st of S.stars){st.life-=dt;if(Math.hypot(st.x-S.px,st.y-S.py)<st.r+18){st.dead=true;S.combo++;S.comboT=2.5;const pts=(st.gold?50:10)*Math.min(S.combo,5);S.score+=pts;burst(st.x,st.y,st.gold?'#fbbf24':'#fde047',st.gold?18:10);popup(st.gold?'GOLD!':(S.combo>=3?'COMBO x'+Math.min(S.combo,5):'GOT IT!'));beep(st.gold?990:660,.07);spawnStar()}}
+ S.stars=S.stars.filter(s=>!s.dead&&s.life>0);
+ S.goldT-=dt;if(S.goldT<=0){S.goldT=13+Math.random()*6;if(!S.stars.some(s=>s.gold))spawnStar(true)}
+ // shards after 20s
+ if(S.t>=20){S.shardT-=dt;if(S.shardT<=0){S.shardT=Math.max(.9,2.2-S.t*.02);spawnShard()}}
+ for(const sh of S.shards){sh.y+=sh.vy*dt;sh.x+=sh.vx*dt;if(sh.y>H+24)sh.dead=true;if(Math.hypot(sh.x-S.px,sh.y-S.py)<24){sh.dead=true;hurt(sh.x,sh.y)}}
+ S.shards=S.shards.filter(s=>!s.dead);
+ for(const b of S.bubbles){b.y-=b.v*dt*20;b.x+=Math.sin(S.t+b.ph)*.2;if(b.y<-8){b.y=H+8;b.x=Math.random()*W}}
+ for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}
+ S.parts=S.parts.filter(p=>p.l>0);
+ if(S.t>=60&&!S.over)gameOver(true);
+}
+function blob(bx,by,r,body,face,evil,alpha,spiky){
+ x.save();x.globalAlpha=alpha==null?1:alpha;x.translate(bx,by);
+ if(spiky){x.fillStyle=body;x.beginPath();for(let i=0;i<10;i++){const a=i/10*6.283,rr=i%2?r*.72:r*1.18;x[i?'lineTo':'moveTo'](Math.cos(a)*rr,Math.sin(a)*rr)}x.closePath();x.fill()}
+ else{x.fillStyle=body;x.beginPath();x.ellipse(0,0,r,r*.9,0,0,6.29);x.fill()}
+ x.fillStyle='#fff';x.beginPath();x.arc(-r*.32,-r*.15,r*.2,0,6.29);x.arc(r*.32,-r*.15,r*.2,0,6.29);x.fill();
+ x.fillStyle='#111827';x.beginPath();
+ if(evil){x.arc(-r*.32,-r*.15,r*.1,0,6.29);x.arc(r*.32,-r*.15,r*.1,0,6.29)}else{x.arc(-r*.32,-r*.12,r*.1,0,6.29);x.arc(r*.32,-r*.12,r*.1,0,6.29)}
+ x.fill();x.strokeStyle='#111827';x.lineWidth=2.4;x.beginPath();
+ if(face==='smirk')x.arc(r*.14,r*.28,r*.3,3.4,5.6);else if(face==='evil')x.arc(0,r*.5,r*.34,3.35,6.08);else x.arc(0,r*.18,r*.34,0.15,2.99);
+ x.stroke();x.restore();
+}
+function draw(){
+ x.save();if(S.shake>.3)x.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+ // mirror line + shimmer
+ const grd=x.createLinearGradient(W/2-14,0,W/2+14,0);grd.addColorStop(0,'rgba(103,232,249,0)');grd.addColorStop(.5,'rgba(103,232,249,.35)');grd.addColorStop(1,'rgba(103,232,249,0)');
+ x.fillStyle=grd;x.fillRect(W/2-14,0,28,H);
+ x.strokeStyle='rgba(165,243,252,.8)';x.setLineDash([8,7]);x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.stroke();x.setLineDash([]);
+ // cracks
+ if(S.cracks){x.strokeStyle='rgba(248,113,113,.75)';x.lineWidth=1.6;const cr=[[.5,.1,.44,.24,.52,.36],[.5,.55,.58,.66,.5,.8],[.5,.3,.4,.42,.47,.5]];for(let i=0;i<S.cracks;i++){x.beginPath();x.moveTo(W*cr[i][0],H*cr[i][1]);x.lineTo(W*cr[i][2],H*cr[i][3]);x.lineTo(W*cr[i][4],H*cr[i][5]);x.stroke()}}
+ // bubbles bg
+ for(const b of S.bubbles){x.strokeStyle='rgba(147,197,253,.4)';x.beginPath();x.arc(b.x,b.y,b.r,0,6.29);x.stroke()}
+ // stars
+ for(const st of S.stars){const p=1+Math.sin(S.t*5+st.ph)*.12;x.save();x.translate(st.x,st.y);x.scale(p,p);x.shadowColor=st.gold?'#f59e0b':'#fde047';x.shadowBlur=18;x.fillStyle=st.gold?'#fbbf24':'#fde047';x.beginPath();for(let i=0;i<10;i++){const a=-1.57+i/5*3.1416,rr=i%2?st.r*.45:st.r;x[i?'lineTo':'moveTo'](Math.cos(a)*rr,Math.sin(a)*rr)}x.closePath();x.fill();x.restore()}
+ // shards
+ for(const sh of S.shards){x.save();x.translate(sh.x,sh.y);x.rotate(Math.sin(S.t*4+sh.ph)*.4);x.fillStyle='#ef4444';x.beginPath();x.moveTo(0,-13);x.lineTo(11,9);x.lineTo(-11,9);x.closePath();x.fill();x.fillStyle='#fff';x.font='bold 11px system-ui';x.textAlign='center';x.fillText('>_<',0,6);x.restore()}
+ // decoys
+ for(const d of S.decoys)blob(d.x,d.y+Math.sin(S.t*3+d.ph)*3,d.r,'#7c3aed','smirk',false,.45,false);
+ // twin
+ const tw=S.trans>0?(Math.floor(S.t*14)%2?0.25:1):(S.evil?1:.62);
+ if(S.evil){x.save();x.shadowColor='#ef4444';x.shadowBlur=22;blob(S.twin.x,S.twin.y,21,'#dc2626','evil',true,tw,true);x.restore()}
+ else blob(S.twin.x,S.twin.y,20,'#a78bfa','smirk',false,tw,false);
+ // player
+ const sq=1+Math.sin(S.t*8)*.04;
+ x.save();x.translate(S.px,S.py);x.scale(sq,1/sq);x.translate(-S.px,-S.py);
+ if(S.invuln>0&&Math.floor(S.t*12)%2)x.globalAlpha=.35;
+ blob(S.px,S.py,20,'#22d3ee','happy',false,1,false);x.restore();
+ if(crown||S.win){x.font='17px system-ui';x.textAlign='center';x.fillText('👑',S.px,S.py-24)}
+ // particles
+ for(const p of S.parts){x.globalAlpha=Math.max(0,p.l*2);x.fillStyle=p.col;x.beginPath();x.arc(p.x,p.y,3,0,6.29);x.fill()}x.globalAlpha=1;
+ // popup
+ if(S.popT>0){x.globalAlpha=Math.min(1,S.popT*2);x.fillStyle='#fde68a';x.font='bold 27px system-ui';x.textAlign='center';x.shadowColor='#000';x.shadowBlur=8;x.fillText(S.pop,W/2,64);x.globalAlpha=1;x.shadowBlur=0}
+ x.restore();
+ document.getElementById('score').textContent=S.score;
+ document.getElementById('time').textContent=Math.floor(S.t);
+ document.getElementById('lives').textContent='❤️'.repeat(Math.max(0,S.lives))||'💀';
+ document.getElementById('combo').textContent=S.combo>=2?'🔥x'+Math.min(S.combo,5):'';
+}
+function loop(now){const dt=Math.min(.033,(now-last)/1000||.016);last=now;if(!S.over)step(dt);draw();if(!S.over)raf=requestAnimationFrame(loop)}
+document.getElementById('again').onclick=reset;
+document.getElementById('share').onclick=()=>{const txt='I scored '+S.score+' in MY REFLECTION IS LATE! — '+(S.win?'I outran myself.':'I AM the reflection now.')+' Play: https://tuannx.github.io/daily-mini-games/games/my-reflection-is-late.html';if(navigator.clipboard)navigator.clipboard.writeText(txt);document.getElementById('share').textContent='✅ COPIED!'};
+reset();
+</script></body></html>

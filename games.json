@@ -528,5 +528,14 @@
   "mechanic": "Shadow-clone steal & hunt arena (shadow wakes at 12s and steals stars, turns evil at 30s)",
   "tagline": "Grab the glow. Your shadow steals it at 12s — and hunts YOU at 30s.",
   "title": "SHADOW THIEF!"
+ },
+ {
+  "date": "2026-11-29",
+  "day": 60,
+  "emoji": "🪞",
+  "file": "games/my-reflection-is-late.html",
+  "mechanic": "Mirror-twin desync arena (reflection copies late, turns evil at 12s, decoys at 27s)",
+  "tagline": "Your reflection copies you — three seconds late. At 12s it stops. Then it hunts.",
+  "title": "MY REFLECTION IS LATE!"
  }
 ]
