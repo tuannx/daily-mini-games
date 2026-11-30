@@ -537,5 +537,14 @@
   "mechanic": "Mirror-twin desync arena (reflection copies late, turns evil at 12s, decoys at 27s)",
   "tagline": "Your reflection copies you — three seconds late. At 12s it stops. Then it hunts.",
   "title": "MY REFLECTION IS LATE!"
+ },
+ {
+  "date": "2026-11-30",
+  "day": 61,
+  "emoji": "🎅",
+  "file": "games/pack-the-sleigh.html",
+  "mechanic": "Moving-sleigh gift tosser (fake brake, reindeer sneeze, turbo)",
+  "tagline": "Toss gifts in. The sleigh fakes a brake, sneezes, then goes turbo.",
+  "title": "PACK THE SLEIGH!"
  }
 ]

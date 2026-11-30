@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PACK THE SLEIGH!</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden}
+h1{font-size:clamp(19px,5vw,30px);color:#4ade80;text-shadow:0 0 18px #16a34a;margin:8px}
+#hook{color:#fde68a;font-weight:700;font-size:clamp(13px,3.5vw,17px)}
+#hud{display:flex;gap:14px;font-size:clamp(13px,4vw,18px);font-weight:700;margin:6px;flex-wrap:wrap;justify-content:center}
+#hud .combo{color:#4ade80}
+canvas{background:linear-gradient(#0b1030,#1e1b4b);border:2px solid #16a34a;border-radius:12px;touch-action:none;max-width:96vw}
+button{background:#16a34a;color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;min-height:48px}
+#over{display:none;text-align:center;padding:10px}#over p{margin:8px;font-size:18px}
+#rank{color:#fde68a;font-weight:800}
+</style></head><body>
+<h1>🎅 PACK THE SLEIGH!</h1><div id="hook">Toss gifts in. The sleigh won't stop.</div>
+<div id="hud"><span>🎁 <span id="score">0</span></span><span class="combo" id="combo"></span><span>⏱ <span id="time">60</span>s</span><span>🏆 <span id="best">0</span></span></div>
+<canvas id="c" width="420" height="560"></canvas>
+<div id="over"><p id="overmsg"></p><p id="rank"></p><button id="again">▶ ONE MORE TRY</button> <button id="share">📋 COPY RESULT</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=420,H=560;
+let S,raf,last;
+const best=+localStorage.getItem('pts_best')||0;document.getElementById('best').textContent=best;
+function beep(f,d){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.08));o.start();o.stop(a.currentTime+(d||.08))}catch(e){}}
+function reset(){
+ S={t:0,score:0,combo:0,comboT:0,over:false,px:W/2,keys:{},presents:[],orns:[],parts:[],flakes:[],trees:[],sleigh:{x:W/2,vx:95},throwCD:0,stun:0,goldNext:false,goldT:11,ornT:4,pop:'',popT:0,shake:0,phase:0,fakeT:0,dashT:0,sneezeT:0,nearCD:0,throwAnim:0,splats:0};
+ for(let i=0;i<40;i++)S.flakes.push({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2.5,v:22+Math.random()*40,ph:Math.random()*6});
+ for(let i=0;i<6;i++)S.trees.push({x:28+i*68,ph:Math.random()*6,s:.8+Math.random()*.5});
+ document.getElementById('over').style.display='none';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function popup(t){S.pop=t;S.popT=1.1}
+function burst(px,py,col,n){for(let i=0;i<(n||10);i++){const a=Math.random()*6.28,s=40+Math.random()*130;S.parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.55,col})}}
+function throwPresent(){
+ if(S.throwCD>0||S.stun>0||S.over)return;S.throwCD=.34;S.throwAnim=.22;
+ const gold=S.goldNext;if(gold)S.goldNext=false;
+ S.presents.push({x:S.px,y:H-92,vy:-540,vx:0,rot:0,gold,col:gold?'#fbbf24':['#ef4444','#3b82f6','#a855f7','#ec4899'][Math.floor(Math.random()*4)],near:false});
+ beep(gold?880:520,.06);
+}
+function gameOver(){
+ S.over=true;
+ if(S.score>best)localStorage.setItem('pts_best',S.score);
+ const msgs=["SANTA LEFT. WITH 3 SOCKS.","The sleigh filed a complaint.","Reindeer saw everything. Judging."];
+ document.getElementById('overmsg').textContent=msgs[Math.floor(Math.random()*msgs.length)];
+ const r=S.score>=420?'👑 SLEIGH LEGEND':S.score>=280?'🥇 HEAD ELF':S.score>=160?'🥈 GIFT TOSSER':S.score>=70?'🥉 WRAPPER TRAINEE':'🎁 STILL IN THE BOX';
+ document.getElementById('rank').textContent='Rank: '+r+' — Score '+S.score;
+ document.getElementById('over').style.display='block';beep(180,.3);
+}
+let ptr=null;
+cv.addEventListener('pointerdown',e=>{ptr=e;movePtr(e);throwPresent()});cv.addEventListener('pointermove',e=>{if(ptr)movePtr(e)});addEventListener('pointerup',()=>ptr=null);
+function movePtr(e){const r=cv.getBoundingClientRect();if(S)S.px=(e.clientX-r.left)*W/r.width}
+addEventListener('keydown',e=>{if(S)S.keys[e.key.toLowerCase()]=1;if(e.key===' ') {e.preventDefault();throwPresent()}});addEventListener('keyup',e=>{if(S)S.keys[e.key.toLowerCase()]=0});
+function step(dt){
+ S.t+=dt;if(S.popT>0)S.popT-=dt;if(S.throwCD>0)S.throwCD-=dt;if(S.throwAnim>0)S.throwAnim-=dt;if(S.stun>0)S.stun-=dt;if(S.nearCD>0)S.nearCD-=dt;if(S.comboT>0){S.comboT-=dt;if(S.comboT<=0)S.combo=0}
+ if(S.shake>0)S.shake*=Math.pow(.001,dt);
+ // player move
+ const sp=300;let mx=0;if(S.keys['arrowleft']||S.keys['a'])mx-=1;if(S.keys['arrowright']||S.keys['d'])mx+=1;
+ if(mx&&S.stun<=0)S.px+=mx*sp*dt;
+ S.px=Math.max(24,Math.min(W-24,S.px));
+ // escalation phases
+ if(S.phase<1&&S.t>=12){S.phase=1;S.fakeT=.65;popup('FAKE BRAKE!');beep(160,.18)}
+ if(S.phase<2&&S.t>=27){S.phase=2;S.sneezeT=.8;S.shake=9;popup('ACHOO!');beep(90,.25);burst(S.sleigh.x+62,58,'#bae6fd',14)}
+ if(S.phase<3&&S.t>=40){S.phase=3;popup('TURBO SLEIGH!');beep(220,.2)}
+ // sleigh movement
+ const sl=S.sleigh;let speedMul=S.phase>=3?1.6:1;
+ if(S.fakeT>0){S.fakeT-=dt;if(S.fakeT<=0){S.dashT=1;sl.vx=(sl.vx>0?-1:1)*230;popup('IT DASHED!')}}
+ else if(S.dashT>0){S.dashT-=dt;if(S.dashT<=0)sl.vx=Math.sign(sl.vx)*95}
+ else if(S.sneezeT>0){S.sneezeT-=dt;sl.x+=Math.sin(S.t*40)*160*dt}
+ else{sl.x+=sl.vx*speedMul*dt}
+ if(sl.x<62){sl.x=62;sl.vx=Math.abs(sl.vx)}if(sl.x>W-62){sl.x=W-62;sl.vx=-Math.abs(sl.vx)}
+ // gold timer
+ S.goldT-=dt;if(S.goldT<=0){S.goldT=12+Math.random()*5;S.goldNext=true;popup('GOLD NEXT!')}
+ // ornaments (hazard, angry red only)
+ if(S.t>=8){S.ornT-=dt;if(S.ornT<=0){S.ornT=Math.max(1.1,2.6-S.t*.025);S.orns.push({x:20+Math.random()*(W-40),y:-18,vy:130+Math.random()*80+ S.t,ph:Math.random()*6})}}
+ for(const o of S.orns){o.y+=o.vy*dt;o.x+=Math.sin(S.t*3+o.ph)*22*dt;
+  if(o.y>H-78&&Math.abs(o.x-S.px)<30&&S.stun<=0){o.dead=true;S.stun=.85;S.combo=0;S.shake=8;burst(S.px,H-80,'#f87171',14);popup('BONK!');beep(110,.2)}
+  if(o.y>H+20)o.dead=true}
+ S.orns=S.orns.filter(o=>!o.dead);
+ // presents
+ for(const p of S.presents){p.y+=p.vy*dt;p.rot+=dt*7;
+  // catch check: sleigh basket zone y 46..86, x within 52
+  if(!p.passed&&p.y<88){
+   if(Math.abs(p.x-sl.x)<52&&p.y>34){p.dead=true;S.combo++;S.comboT=2.5;const pts=(p.gold?50:10)*Math.min(Math.max(S.combo,1),5);S.score+=pts;burst(p.x,64,p.gold?'#fbbf24':'#4ade80',p.gold?20:12);popup(p.gold?'GOLD +'+pts:(S.combo>=3?'COMBO x'+Math.min(S.combo,5):'IN!'));beep(p.gold?990:700,.07)}
+   else if(p.y<30){p.passed=true;
+    if(Math.abs(p.x-sl.x)<78&&S.nearCD<=0){S.nearCD=1;S.score+=5;popup('SO CLOSE!');beep(880,.05)}
+   }
+  }
+  if(p.y<-26){p.dead=true;if(!p.caught){S.combo=0;S.splats++;if(p.passed)popup('IT FLEW OFF!')}}
+ }
+ S.presents=S.presents.filter(p=>!p.dead);
+ for(const f of S.flakes){f.y+=f.v*dt;f.x+=Math.sin(S.t+f.ph)*.3;if(f.y>H+4){f.y=-4;f.x=Math.random()*W}}
+ for(const pt of S.parts){pt.x+=pt.vx*dt;pt.y+=pt.vy*dt;pt.l-=dt}
+ S.parts=S.parts.filter(pt=>pt.l>0);
+ if(S.t>=60&&!S.over)gameOver();
+}
+function drawPresent(px,py,rot,col,gold,s){
+ x.save();x.translate(px,py);x.rotate(rot);x.scale(s,s);if(gold){x.shadowColor='#f59e0b';x.shadowBlur=16}
+ x.fillStyle=col;x.fillRect(-11,-11,22,22);x.fillStyle='rgba(255,255,255,.85)';x.fillRect(-2.5,-11,5,22);x.fillRect(-11,-2.5,22,5);
+ x.fillStyle='#fff';x.beginPath();x.arc(-3.5,-4,1.8,0,6.29);x.arc(3.5,-4,1.8,0,6.29);x.fill();x.fillStyle='#111';x.beginPath();x.arc(-3.5,-3.6,0.9,0,6.29);x.arc(3.5,-3.6,0.9,0,6.29);x.fill();
+ x.restore();
+}
+function draw(){
+ x.save();if(S.shake>.3)x.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+ // snowflakes bg
+ x.fillStyle='rgba(255,255,255,.75)';for(const f of S.flakes){x.beginPath();x.arc(f.x,f.y,f.r,0,6.29);x.fill()}
+ // pine trees bg (swaying)
+ for(const tr of S.trees){const sw=Math.sin(S.t*1.4+tr.ph)*3;x.save();x.translate(tr.x+sw,H-118);x.scale(tr.s,tr.s);x.fillStyle='#14532d';x.beginPath();x.moveTo(0,-44);x.lineTo(16,-14);x.lineTo(8,-14);x.lineTo(20,8);x.lineTo(-20,8);x.lineTo(-8,-14);x.lineTo(-16,-14);x.closePath();x.fill();x.fillStyle='#fbbf24';x.beginPath();x.arc(0,-44,3,0,6.29);x.fill();x.restore()}
+ // ground snow
+ x.fillStyle='#e0f2fe';x.fillRect(0,H-34,W,34);x.fillStyle='#bae6fd';x.fillRect(0,H-34,W,4);
+ const sl=S.sleigh,sy=62+Math.sin(S.t*6)*3;
+ // reindeer (front, right side facing direction)
+ const dir=sl.vx>=0?1:-1;
+ x.save();x.translate(sl.x+dir*62,sy-6);x.scale(dir,1);
+ const sneeze=S.sneezeT>0?Math.sin(S.t*40)*4:0;x.translate(sneeze,0);
+ x.fillStyle='#92400e';x.beginPath();x.ellipse(0,0,15,10,0,0,6.29);x.fill();
+ x.beginPath();x.arc(13,-7,8,0,6.29);x.fill();
+ x.strokeStyle='#78350f';x.lineWidth=2;x.beginPath();x.moveTo(16,-13);x.lineTo(20,-20);x.moveTo(12,-14);x.lineTo(9,-21);x.stroke();
+ x.save();x.shadowColor='#ef4444';x.shadowBlur=12+Math.sin(S.t*5)*5;x.fillStyle='#ef4444';x.beginPath();x.arc(20,-5,3.4,0,6.29);x.fill();x.restore();
+ x.fillStyle='#fff';x.beginPath();x.arc(11,-8,2.4,0,6.29);x.fill();x.fillStyle='#111';x.beginPath();x.arc(11,-7.6,1.2,0,6.29);x.fill();
+ x.restore();
+ // sleigh body
+ x.save();x.translate(sl.x,sy);const jig=Math.sin(S.t*9)*1.5;x.translate(0,jig);
+ if(S.fakeT>0&&Math.floor(S.t*14)%2){x.globalAlpha=.45}
+ x.fillStyle='#dc2626';x.beginPath();x.moveTo(-52,-8);x.lineTo(52,-8);x.lineTo(42,14);x.lineTo(-42,14);x.closePath();x.fill();
+ x.fillStyle='#fbbf24';x.fillRect(-54,12,108,5);x.fillRect(-56,-11,112,5);
+ x.strokeStyle='#fbbf24';x.lineWidth=3;x.beginPath();x.moveTo(-48,22);x.quadraticCurveTo(0,30,48,22);x.stroke();
+ // Santa in sleigh
+ x.fillStyle='#fff';x.beginPath();x.arc(0,-22,11,0,6.29);x.fill();
+ x.fillStyle='#fca5a5';x.beginPath();x.arc(0,-26,8,0,6.29);x.fill();
+ x.fillStyle='#dc2626';x.beginPath();x.moveTo(-8,-31);x.lineTo(8,-31);x.lineTo(0,-43);x.closePath();x.fill();x.fillStyle='#fff';x.beginPath();x.arc(0,-43,3,0,6.29);x.fill();
+ x.fillStyle='#111';x.beginPath();x.arc(-3,-27,1.3,0,6.29);x.arc(3,-27,1.3,0,6.29);x.fill();
+ x.strokeStyle='#111';x.lineWidth=1.6;x.beginPath();if(S.sneezeT>0)x.arc(0,-21,3,0,6.29);else x.arc(0,-23,3.4,0.2,2.94);x.stroke();
+ x.restore();
+ // ornaments hazard
+ for(const o of S.orns){x.save();x.translate(o.x,o.y);x.fillStyle='#ef4444';x.beginPath();x.arc(0,0,13,0,6.29);x.fill();x.fillStyle='#fbbf24';x.fillRect(-4,-16,8,4);
+  x.fillStyle='#fff';x.beginPath();x.arc(-4,-3,3,0,6.29);x.arc(4,-3,3,0,6.29);x.fill();x.fillStyle='#111';x.beginPath();x.arc(-4,-3,1.5,0,6.29);x.arc(4,-3,1.5,0,6.29);x.fill();
+  x.strokeStyle='#111';x.lineWidth=2;x.beginPath();x.moveTo(-7,-8);x.lineTo(-2,-5);x.moveTo(7,-8);x.lineTo(2,-5);x.moveTo(-3,6);x.lineTo(3,6);x.stroke();x.restore()}
+ // presents in flight
+ for(const p of S.presents)drawPresent(p.x,p.y,p.rot,p.col,p.gold,1);
+ // player elf
+ const ey=H-62,sq=S.throwAnim>0?1.25:(S.stun>0?0.8:1+Math.sin(S.t*7)*.04);
+ x.save();x.translate(S.px,ey);x.scale(1/sq,sq);
+ x.fillStyle='#16a34a';x.beginPath();x.ellipse(0,8,15,17,0,0,6.29);x.fill();
+ x.fillStyle='#fca5a5';x.beginPath();x.arc(0,-12,11,0,6.29);x.fill();
+ x.fillStyle='#16a34a';x.beginPath();x.moveTo(-11,-17);x.lineTo(11,-17);x.lineTo(0,-36);x.closePath();x.fill();x.fillStyle='#fbbf24';x.beginPath();x.arc(0,-36,3.6,0,6.29);x.fill();
+ x.fillStyle='#fff';x.fillRect(-11,-19,22,4);
+ x.fillStyle='#111';x.beginPath();
+ if(S.stun>0){x.arc(-4,-12,1.8,0,6.29);x.arc(4,-12,1.8,0,6.29)}else{x.arc(-4,-12.5,1.6,0,6.29);x.arc(4,-12.5,1.6,0,6.29)}
+ x.fill();x.strokeStyle='#111';x.lineWidth=1.8;x.beginPath();if(S.stun>0)x.arc(0,-4,3,0,6.29);else x.arc(0,-7,4,0.2,2.94);x.stroke();
+ x.restore();
+ if(S.stun>0){x.font='15px system-ui';x.textAlign='center';x.fillText('💫',S.px,ey-48)}
+ // held present (next throw preview, golden glows)
+ if(S.throwCD<=0&&S.stun<=0)drawPresent(S.px+20,ey-22,S.t*2,S.goldNext?'#fbbf24':'#3b82f6',S.goldNext,.8);
+ // particles
+ for(const p of S.parts){x.globalAlpha=Math.max(0,p.l*2);x.fillStyle=p.col;x.beginPath();x.arc(p.x,p.y,3,0,6.29);x.fill()}x.globalAlpha=1;
+ if(S.popT>0){x.globalAlpha=Math.min(1,S.popT*2);x.fillStyle='#fde68a';x.font='bold 26px system-ui';x.textAlign='center';x.shadowColor='#000';x.shadowBlur=8;x.fillText(S.pop,W/2,120);x.globalAlpha=1;x.shadowBlur=0}
+ x.restore();
+ document.getElementById('score').textContent=S.score;
+ document.getElementById('time').textContent=Math.max(0,Math.ceil(60-S.t));
+ document.getElementById('combo').textContent=S.combo>=2?'🔥x'+Math.min(S.combo,5):'';
+}
+function loop(now){const dt=Math.min(.033,(now-last)/1000||.016);last=now;if(!S.over)step(dt);draw();if(!S.over)raf=requestAnimationFrame(loop)}
+document.getElementById('again').onclick=reset;
+document.getElementById('share').onclick=()=>{const txt='I scored '+S.score+' in PACK THE SLEIGH! — Santa left without stopping. Play: https://tuannx.github.io/daily-mini-games/games/pack-the-sleigh.html';if(navigator.clipboard)navigator.clipboard.writeText(txt);document.getElementById('share').textContent='✅ COPIED!'};
+reset();
+</script></body></html>
