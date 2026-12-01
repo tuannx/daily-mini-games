@@ -546,5 +546,14 @@
   "mechanic": "Moving-sleigh gift tosser (fake brake, reindeer sneeze, turbo)",
   "tagline": "Toss gifts in. The sleigh fakes a brake, sneezes, then goes turbo.",
   "title": "PACK THE SLEIGH!"
+ },
+ {
+  "date": "2026-12-01",
+  "day": 62,
+  "emoji": "🙆",
+  "file": "games/dont-drop-brody.html",
+  "mechanic": "Ragdoll balance survival (tilting platform flips, controls reverse)",
+  "tagline": "Hold on, Brody. HOLD ON. The platform flips, the anvils fall, and at 25s your controls reverse.",
+  "title": "DON'T DROP BRODY!"
  }
 ]

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DON'T DROP BRODY!</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden}
+h1{font-size:clamp(19px,5vw,30px);color:#facc15;text-shadow:0 0 18px #ca8a04;margin:8px}
+#hook{color:#fde68a;font-weight:700;font-size:clamp(13px,3.5vw,17px)}
+#hud{display:flex;gap:14px;font-size:clamp(13px,4vw,18px);font-weight:700;margin:6px;flex-wrap:wrap;justify-content:center}
+#hud .combo{color:#4ade80}
+canvas{background:linear-gradient(#0b1030,#312e81);border:2px solid #ca8a04;border-radius:12px;touch-action:none;max-width:96vw}
+button{background:#ca8a04;color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;min-height:48px}
+#over{display:none;text-align:center;padding:10px}#over p{margin:8px;font-size:18px}
+#rank{color:#fde68a;font-weight:800}
+</style></head><body>
+<h1>🙆 DON'T DROP BRODY!</h1><div id="hook">Hold on, Brody. HOLD ON.</div>
+<div id="hud"><span>⭐ <span id="score">0</span></span><span class="combo" id="combo"></span><span>❤️ <span id="lives">3</span></span><span>⏱ <span id="time">0</span>s</span><span>🏆 <span id="best">0</span></span></div>
+<canvas id="c" width="420" height="560"></canvas>
+<div id="over"><p id="overmsg"></p><p id="rank"></p><button id="again">▶ ONE MORE TRY</button> <button id="share">📋 COPY RESULT</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=420,H=560;
+let S,raf,last,paused=false;
+const KEY='brody_best';const best0=+localStorage.getItem(KEY)||0;document.getElementById('best').textContent=best0;
+function beep(f,d,v){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(v||.1,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.08));o.start();o.stop(a.currentTime+(d||.08))}catch(e){}}
+function reset(){
+ S={t:0,score:0,combo:0,lives:3,over:false,falling:false,fallT:0,
+  bx:W/2,bvx:0,lean:0,armPh:0,squash:0,faceT:0,
+  tilt:0,tiltTarget:.25,tiltT:2.2,flipped:false,flipWarn:0,
+  stars:[],anvils:[],balls:[],clouds:[],parts:[],pads:[{x:26},{x:W-26}],
+  starT:.6,anvilT:2.6,goldT:14,pop:'',popT:0,shake:0,keys:{},touchX:null,slowmo:false};
+ for(let i=0;i<5;i++)S.clouds.push({x:Math.random()*W,y:24+Math.random()*70,s:.7+Math.random()*.7,v:8+Math.random()*16,ph:Math.random()*6});
+ for(let i=0;i<3;i++)S.balls.push({x:60+i*130,y:470,vx:50+Math.random()*40,vy:-160-Math.random()*80,r:13,ph:Math.random()*6});
+ document.getElementById('over').style.display='none';document.getElementById('lives').textContent=3;document.getElementById('time').textContent=0;
+ last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function popup(t){S.pop=t;S.popT=1.1}
+function burst(px,py,col,n){for(let i=0;i<(n||10);i++){const a=Math.random()*6.28,s=40+Math.random()*140;S.parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.55,col})}}
+function rankFor(s){return s>=600?'🏆 BRODY WHISPERER':s>=400?'😎 Certified Holder':s>=250?'🙆 Wobbly Pro':s>=120?'😅 Amateur Flailer':s>=40?'🫠 Brody Bouncer':'💀 Brody Dropper'}
+function gameOver(){
+ S.over=true;S.falling=true;S.fallT=0;beep(90,.5,.16);
+ const msgs=['BRODY HAS LEFT THE PLATFORM. 💀','HOLD ON— oh. Too late.','He believed in you. Briefly.','Gravity: 1 — Brody: 0.','That flop was PERSONAL.'];
+ document.getElementById('overmsg').textContent=msgs[Math.floor(Math.random()*msgs.length)]+' Score: '+S.score;
+ document.getElementById('rank').textContent=rankFor(S.score);
+ document.getElementById('over').style.display='block';
+ if(S.score>best0){localStorage.setItem(KEY,S.score);document.getElementById('best').textContent=S.score}
+}
+function spawnStar(gold){S.stars.push({x:30+Math.random()*(W-60),y:-20,vy:gold?95:75+Math.random()*40,r:gold?15:12,gold:!!gold,ph:Math.random()*6})}
+function spawnAnvil(){S.anvils.push({x:20+Math.random()*(W-40),y:-30,vy:150+Math.random()*70+S.t*1.2,r:16,rot:0,ph:Math.random()*6})}
+function update(dt){
+ S.t+=dt;S.armPh+=dt*10;
+ // tilt logic: seesaw platform tilts, flips direction; at 12s wild mode
+ const wild=S.t>=12;
+ if(!S.flipped&&S.t>=12){S.flipped=true;S.flipWarn=.6;popup('IT FLIPPED! 😱');beep(180,.25,.14)}
+ S.tiltT-=dt;
+ if(S.tiltT<=0){S.tiltTarget=(Math.random()<.5?-1:1)*(wild?.55+Math.random()*.35:.3+Math.random()*.25);S.tiltT=wild?1.4+Math.random()*1.2:2+Math.random()*1.4}
+ S.tilt+=(S.tiltTarget-S.tilt)*Math.min(1,dt*3);
+ if(S.flipWarn>0)S.flipWarn-=dt;
+ // input
+ let dir=0;if(S.keys.ArrowLeft||S.keys.a)dir-=1;if(S.keys.ArrowRight||S.keys.d)dir+=1;
+ if(S.touchX!=null){const d=S.touchX-S.bx;if(Math.abs(d)>8)dir=Math.sign(d)}
+ const ctrl=wild&&S.t>=25?-1:1; // at 25s controls reverse during wild tilts
+ dir*=ctrl;
+ S.bvx+=dir*900*dt; S.bvx+=S.tilt*620*dt; S.bvx*=Math.pow(.12,dt);
+ S.bx+=S.bvx*dt;
+ // trampoline pads at edges bounce Brody back, hilariously
+ for(const p of S.pads){if(Math.abs(S.bx-p.x)<26&&S.bvx*(p.x<W/2?-1:1)<0){S.bvx=(p.x<W/2?1:-1)*(260+Math.random()*120);S.squash=1;popup('BOING!');beep(520,.09);burst(p.x,470,'#4ade80',6)}}
+ if(S.bx<-10||S.bx>W+10){gameOver();return}
+ // spawns
+ S.starT-=dt;if(S.starT<=0){spawnStar(false);S.starT=1+Math.random()*.9}
+ S.goldT-=dt;if(S.goldT<=0){spawnStar(true);S.goldT=13+Math.random()*8;popup('GOLDEN! ✨')}
+ S.anvilT-=dt;if(S.anvilT<=0){spawnAnvil();S.anvilT=Math.max(.9,2.6-S.t*.03)}
+ const py=470+Math.sin(S.bx*.02)*0; // platform surface approx
+ // stars
+ for(let i=S.stars.length-1;i>=0;i--){const s=S.stars[i];s.y+=s.vy*dt;s.ph+=dt*6;
+   if(Math.abs(s.x-S.bx)<30&&s.y>400&&s.y<480){S.combo++;const pts=(s.gold?50:10)*Math.max(1,Math.min(5,S.combo));S.score+=pts;S.squash=.7;popup(s.gold?'GOLDEN +'+pts:'+'+pts);burst(s.x,s.y,s.gold?'#facc15':'#4ade80',12);beep(s.gold?980:660,.08);S.stars.splice(i,1);continue}
+   if(s.y>H+20){if(!s.gold){S.combo=0}S.stars.splice(i,1)}}
+ // anvils
+ for(let i=S.anvils.length-1;i>=0;i--){const a=S.anvils[i];a.y+=a.vy*dt;a.rot+=dt*2;
+   const dx=Math.abs(a.x-S.bx);
+   if(a.y>392&&a.y<430&&dx<26){S.lives--;S.combo=0;S.squash=1.4;S.shake=10;S.faceT=1.2;popup('BONK! 😵');burst(S.bx,420,'#f87171',14);beep(110,.2,.15);document.getElementById('lives').textContent=Math.max(0,S.lives);S.anvils.splice(i,1);if(S.lives<=0){gameOver();return}continue}
+   if(a.y>440&&a.y<452&&dx>=26&&dx<44){S.score+=5;popup('SO CLOSE! +5');beep(880,.06,.06);a.y=999}
+   if(a.y>H+30)S.anvils.splice(i,1)}
+ // balls bounce around as background chaos
+ for(const b of S.balls){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=500*dt;if(b.y>452){b.y=452;b.vy*=-.78}if(b.x<b.r||b.x>W-b.r)b.vx*=-1}
+ for(const c of S.clouds){c.x+=c.v*dt;if(c.x>W+60)c.x=-60}
+ for(let i=S.parts.length-1;i>=0;i--){const p=S.parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.l-=dt;if(p.l<=0)S.parts.splice(i,1)}
+ if(S.combo>0&&Math.random()<dt*.25)S.combo=Math.max(0,S.combo-1);
+ if(S.squash>0)S.squash=Math.max(0,S.squash-dt*4);
+ if(S.faceT>0)S.faceT-=dt;
+ if(S.popT>0)S.popT-=dt;
+ if(S.shake>0)S.shake=Math.max(0,S.shake-dt*30);
+ document.getElementById('score').textContent=S.score;
+ document.getElementById('combo').textContent=S.combo>=2?'🔥 x'+Math.min(5,S.combo):'';
+ document.getElementById('time').textContent=Math.floor(S.t);
+}
+function drawBrody(px,py){
+ const sq=S.squash, sx=1+sq*.35, sy=1-sq*.3, lean=S.bvx*.0009+S.tilt*.5;
+ x.save();x.translate(px,py);x.rotate(lean);x.scale(sx,sy);
+ const fl=Math.sin(S.armPh)*14;
+ // legs (floppy)
+ x.strokeStyle='#38bdf8';x.lineWidth=8;x.lineCap='round';
+ x.beginPath();x.moveTo(0,18);x.lineTo(-10+fl*.4,38);x.moveTo(0,18);x.lineTo(12-fl*.4,38);x.stroke();
+ // body
+ x.fillStyle='#f97316';x.beginPath();x.ellipse(0,2,15,19,0,0,6.29);x.fill();
+ // arms flailing wildly
+ x.strokeStyle='#fbbf24';x.lineWidth=7;
+ x.beginPath();x.moveTo(-12,-6);x.lineTo(-26,-18-fl);x.moveTo(12,-6);x.lineTo(26,-18+fl);x.stroke();
+ // head
+ x.fillStyle='#fde68a';x.beginPath();x.arc(0,-26,13,0,6.29);x.fill();
+ // face: dizzy when hit, scared when tilting hard, happy otherwise
+ x.fillStyle='#111';
+ if(S.faceT>0){x.font='13px serif';x.fillText('😵',-8,-21)}
+ else if(Math.abs(S.tilt)>.55){x.font='13px serif';x.fillText('😱',-8,-21)}
+ else{x.beginPath();x.arc(-5,-28,1.8,0,6.29);x.arc(5,-28,1.8,0,6.29);x.fill();x.strokeStyle='#111';x.lineWidth=1.6;x.beginPath();x.arc(0,-23,5,.3,2.8);x.stroke()}
+ x.restore();
+}
+function draw(){
+ x.save();if(S.shake>0)x.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+ // clouds (anvil-droppers, angry faces)
+ for(const c of S.clouds){x.save();x.translate(c.x,c.y);x.scale(c.s,c.s);x.fillStyle='#334155';x.beginPath();x.ellipse(0,0,30,15,0,0,6.29);x.ellipse(-16,5,18,11,0,0,6.29);x.ellipse(16,5,18,11,0,0,6.29);x.fill();x.font='13px serif';x.fillText('😠',-7,5);x.restore()}
+ // beach balls bouncing in background pit
+ for(const b of S.balls){x.save();x.translate(b.x,b.y);x.rotate(b.ph+=.01);x.fillStyle='#ec4899';x.beginPath();x.arc(0,0,b.r,0,6.29);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(0,0,b.r*.45,0,6.29);x.fill();x.restore()}
+ // stars (only glowing collectible family)
+ for(const s of S.stars){x.save();x.translate(s.x,s.y);x.shadowColor=s.gold?'#facc15':'#4ade80';x.shadowBlur=16;x.fillStyle=s.gold?'#facc15':'#4ade80';const r=s.r*(1+Math.sin(s.ph)*.12);x.beginPath();for(let i=0;i<5;i++){const a=-Math.PI/2+i*1.2566;x.lineTo(Math.cos(a)*r,Math.sin(a)*r);const a2=a+.628;x.lineTo(Math.cos(a2)*r*.5,Math.sin(a2)*r*.5)}x.closePath();x.fill();x.restore();x.font='11px serif';x.fillText(s.gold?'🤩':'😋',s.x-6,s.y+4)}
+ // anvils (angry red hazard family)
+ for(const a of S.anvils){x.save();x.translate(a.x,a.y);x.rotate(Math.sin(a.rot)*.15);x.fillStyle='#7f1d1d';x.fillRect(-a.r,-a.r*.6,a.r*2,a.r*1.2);x.fillStyle='#991b1b';x.fillRect(-a.r*.4,-a.r,a.r*.8,a.r*.45);x.font='14px serif';x.fillText('😤',-8,6);x.restore()}
+ // tilting platform (seesaw)
+ x.save();x.translate(W/2,486);x.rotate(S.tilt*.28);
+ x.fillStyle=S.flipWarn>0?(Math.floor(S.t*14)%2?'#ef4444':'#facc15'):'#92400e';x.fillRect(-W/2+8,-8,W-16,16);
+ x.fillStyle='#facc15';for(let i=-4;i<=4;i++){x.beginPath();x.arc(i*44,0,4,0,6.29);x.fill()}
+ x.restore();
+ x.fillStyle='#475569';x.beginPath();x.moveTo(W/2-16,560);x.lineTo(W/2+16,560);x.lineTo(W/2,492);x.closePath();x.fill();
+ // trampoline pads
+ for(const p of S.pads){x.fillStyle='#16a34a';x.beginPath();x.ellipse(p.x,486,26,9,0,0,6.29);x.fill();x.font='12px serif';x.fillText('🌀',p.x-7,490)}
+ // Brody on platform surface following tilt height
+ const surfY=478+ (S.bx-W/2)*Math.tan(S.tilt*.28) - 38;
+ if(S.falling){S.fallT+=.016;const fy=surfY+S.fallT*S.fallT*900,fx=S.bx+S.bvx*.4*S.fallT;drawBrody(fx,Math.min(fy,H+80))}
+ else drawBrody(S.bx,surfY);
+ // particles
+ for(const p of S.parts){x.globalAlpha=Math.max(0,p.l*1.8);x.fillStyle=p.col;x.fillRect(p.x-3,p.y-3,6,6)}x.globalAlpha=1;
+ if(S.t>=25&&!S.over){x.fillStyle='#f87171';x.font='bold 13px system-ui';x.fillText('CONTROLS REVERSED?!',128,548)}
+ if(S.popT>0){x.fillStyle='#fff';x.font='bold 24px system-ui';x.textAlign='center';x.fillText(S.pop,W/2,120);x.textAlign='left'}
+ x.restore();
+}
+function loop(now){
+ const raw=Math.min(.033,(now-last)/1000||.016);last=now;
+ if(!paused&&!S.over)update(raw);else if(S.over&&S.falling){S.fallT+=raw; }
+ draw();
+ if(!S.over||S.fallT<1.2)raf=requestAnimationFrame(loop);
+}
+window.addEventListener('keydown',e=>{S.keys[e.key]=true;if(e.key===' '){e.preventDefault();if(S.over)reset()}if(e.key==='p'||e.key==='P')paused=!paused});
+window.addEventListener('keyup',e=>{S.keys[e.key]=false});
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();S.touchX=(e.clientX-r.left)*(W/r.width)});
+cv.addEventListener('pointermove',e=>{if(S.touchX!=null){const r=cv.getBoundingClientRect();S.touchX=(e.clientX-r.left)*(W/r.width)}});
+window.addEventListener('pointerup',()=>{if(S)S.touchX=null});
+document.getElementById('again').onclick=reset;
+document.getElementById('share').onclick=()=>{const t='I scored '+S.score+' in DON\'T DROP BRODY! — '+rankFor(S.score)+' 🙆 Play: https://tuannx.github.io/daily-mini-games/games/dont-drop-brody.html';if(navigator.clipboard)navigator.clipboard.writeText(t);popup('COPIED!')};
+reset();
+</script></body></html>
