@@ -555,5 +555,14 @@
   "mechanic": "Ragdoll balance survival (tilting platform flips, controls reverse)",
   "tagline": "Hold on, Brody. HOLD ON. The platform flips, the anvils fall, and at 25s your controls reverse.",
   "title": "DON'T DROP BRODY!"
+ },
+ {
+  "date": "2026-12-02",
+  "day": 63,
+  "emoji": "☃️",
+  "file": "games/snowball-betrayal.html",
+  "mechanic": "Grow-and-smash snowball roller (sun melts you, avalanche chases)",
+  "tagline": "Grow huge. Smash snowmen. At 25s the sun melts you — and at 40s the avalanche hunts.",
+  "title": "SNOWBALL BETRAYAL!"
  }
 ]

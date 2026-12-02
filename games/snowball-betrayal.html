@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SNOWBALL BETRAYAL!</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden}
+h1{font-size:clamp(19px,5vw,30px);color:#7dd3fc;text-shadow:0 0 18px #0284c7;margin:8px}
+#hook{color:#fde68a;font-weight:700;font-size:clamp(13px,3.5vw,17px)}
+#hud{display:flex;gap:14px;font-size:clamp(13px,4vw,18px);font-weight:700;margin:6px;flex-wrap:wrap;justify-content:center}
+#hud .combo{color:#4ade80}
+canvas{background:linear-gradient(#0b1030,#164e63);border:2px solid #0284c7;border-radius:12px;touch-action:none;max-width:96vw}
+button{background:#0284c7;color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;min-height:48px}
+#over{display:none;text-align:center;padding:10px}#over p{margin:8px;font-size:18px}
+#rank{color:#fde68a;font-weight:800}
+</style></head><body>
+<h1>☃️ SNOWBALL BETRAYAL!</h1><div id="hook">Grow huge. The snowmen fear you.</div>
+<div id="hud"><span>⭐ <span id="score">0</span></span><span class="combo" id="combo"></span><span>❤️ <span id="hp">3</span></span><span>📏 <span id="size">18</span></span><span>🏆 <span id="best">0</span></span></div>
+<canvas id="c" width="420" height="560"></canvas>
+<div id="over"><p id="overmsg"></p><p id="rank"></p><button id="again">▶ ONE MORE TRY</button> <button id="share">📋 COPY RESULT</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=420,H=560;
+let S,raf,last;
+const best=+localStorage.getItem('sb_best')||0;document.getElementById('best').textContent=best;
+const goldTrail=!!localStorage.getItem('sb_goldtrail');
+function beep(f,d){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.08));o.start();o.stop(a.currentTime+(d||.08))}catch(e){}}
+function reset(){
+ S={t:0,score:0,combo:0,comboT:0,over:false,px:W/2,pr:18,hp:3,keys:{},piles:[],men:[],spikes:[],gifts:[],parts:[],flakes:[],trees:[],pens:[],pileT:.5,spikeT:3,manT:6,giftT:13,penT:5,pop:'',popT:0,shake:0,phase:0,invuln:0,nearCD:0,avaY:-70,roll:0,trail:[]};
+ for(let i=0;i<50;i++)S.flakes.push({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2.5,v:20+Math.random()*40,ph:Math.random()*6});
+ for(let i=0;i<8;i++)S.trees.push({x:i%2?W-18-Math.random()*14:4+Math.random()*14,y:Math.random()*H,s:.8+Math.random()*.6,ph:Math.random()*6});
+ document.getElementById('over').style.display='none';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function popup(t){S.pop=t;S.popT=1.1}
+function burst(px,py,col,n){for(let i=0;i<(n||10);i++){const a=Math.random()*6.28,s=40+Math.random()*140;S.parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.55,col})}}
+function hit(why){
+ if(S.invuln>0||S.over)return;S.invuln=1.1;S.hp--;S.combo=0;S.pr=Math.max(12,S.pr-6);S.shake=9;popup(why);beep(110,.22);
+ document.getElementById('hp').textContent=Math.max(0,S.hp);
+ if(S.hp<=0)gameOver('smashed');
+}
+function gameOver(how){
+ if(S.over)return;S.over=true;
+ if(S.score>best)localStorage.setItem('sb_best',S.score);
+ if(S.score>=300)localStorage.setItem('sb_goldtrail','1');
+ const msgs={smashed:"THE SNOWMAN SAT ON YOU.",melted:"YOU ARE A PUDDLE NOW.",avalanche:"THE AVALANCHE HUGGED YOU."};
+ document.getElementById('overmsg').textContent=msgs[how]||msgs.smashed;
+ const r=S.score>=450?'👑 AVALANCHE KING':S.score>=300?'🥇 SNOWMAN SLAYER':S.score>=170?'🥈 BIG BALL ENERGY':S.score>=80?'🥉 SNOW PEBBLE':'☃️ BARELY A SNOWFLAKE';
+ document.getElementById('rank').textContent='Rank: '+r+' — Score '+S.score;
+ document.getElementById('over').style.display='block';beep(160,.3);
+}
+let ptr=null;
+cv.addEventListener('pointerdown',e=>{ptr=e;movePtr(e)});cv.addEventListener('pointermove',e=>{if(ptr)movePtr(e)});addEventListener('pointerup',()=>ptr=null);
+function movePtr(e){const r=cv.getBoundingClientRect();if(S)S.px=(e.clientX-r.left)*W/r.width}
+addEventListener('keydown',e=>{if(S)S.keys[e.key.toLowerCase()]=1;if(['arrowleft','arrowright',' '].includes(e.key.toLowerCase()))e.preventDefault()});
+addEventListener('keyup',e=>{if(S)S.keys[e.key.toLowerCase()]=0});
+function step(dt){
+ S.t+=dt;if(S.popT>0)S.popT-=dt;if(S.invuln>0)S.invuln-=dt;if(S.nearCD>0)S.nearCD-=dt;
+ if(S.comboT>0){S.comboT-=dt;if(S.comboT<=0)S.combo=0}
+ if(S.shake>0)S.shake*=Math.pow(.001,dt);
+ const scroll=150+S.t*2.2+(S.phase>=3?70:0);
+ let mx=0;if(S.keys['arrowleft']||S.keys['a'])mx-=1;if(S.keys['arrowright']||S.keys['d'])mx+=1;
+ S.px+=mx*300*dt;S.px=Math.max(S.pr,Math.min(W-S.pr,S.px));S.roll+=dt*3;
+ // phases: 1 snowmen (10s), 2 melt sun (25s), 3 avalanche (40s)
+ if(S.phase<1&&S.t>=10){S.phase=1;popup('SNOWMEN INCOMING!');beep(200,.15)}
+ if(S.phase<2&&S.t>=25){S.phase=2;popup('THE SUN BETRAYED YOU!');beep(90,.25)}
+ if(S.phase<3&&S.t>=40){S.phase=3;popup('AVALANCHE BEHIND YOU!');beep(140,.3)}
+ if(S.phase>=2){S.pr-=0.75*dt;if(S.pr<=10){gameOver('melted');return}}
+ if(S.phase>=3){S.avaY+=4.5*dt;if(S.avaY>=H-118-S.pr){gameOver('avalanche');return}}
+ // spawns
+ S.pileT-=dt;if(S.pileT<=0){S.pileT=.55+Math.random()*.5;S.piles.push({x:26+Math.random()*(W-52),y:-16,r:11+Math.random()*7,ph:Math.random()*6})}
+ S.spikeT-=dt;if(S.spikeT<=0){S.spikeT=Math.max(1.2,2.8-S.t*.03);S.spikes.push({x:26+Math.random()*(W-52),y:-20,ph:Math.random()*6,near:false})}
+ if(S.phase>=1){S.manT-=dt;if(S.manT<=0){S.manT=3.4+Math.random()*2;const r=13+Math.random()*20;S.men.push({x:30+Math.random()*(W-60),y:-34,r,ph:Math.random()*6})}}
+ S.giftT-=dt;if(S.giftT<=0){S.giftT=12+Math.random()*5;S.gifts.push({x:30+Math.random()*(W-60),y:-18,ph:0})}
+ S.penT-=dt;if(S.penT<=0){S.penT=6+Math.random()*5;S.pens.push({x:-30,y:120+Math.random()*180,vx:55+Math.random()*40,ph:Math.random()*6})}
+ const py=H-110;
+ function fall(o){o.y+=scroll*dt}
+ // piles (glowing collectible)
+ for(const p of S.piles){fall(p);const d=Math.hypot(p.x-S.px,p.y-py);
+  if(d<S.pr+p.r){p.dead=true;S.combo++;S.comboT=2.2;const pts=10+Math.min(40,S.combo*2);S.score+=pts;S.pr=Math.min(46,S.pr+1.6);if(S.phase>=3)S.avaY=Math.max(-70,S.avaY-9);burst(p.x,p.y,'#7dd3fc',8);if(S.combo>0&&S.combo%6===0)popup('COMBO x'+S.combo+'!');beep(500+S.combo*30,.06)}
+  if(p.y>H+20)p.dead=true}
+ S.piles=S.piles.filter(o=>!o.dead);
+ // gifts (rare glowing collectible)
+ for(const g of S.gifts){fall(g);g.ph+=dt*5;const d=Math.hypot(g.x-S.px,g.y-py);
+  if(d<S.pr+15){g.dead=true;S.score+=50;S.pr=Math.min(46,S.pr+3);burst(g.x,g.y,'#fbbf24',18);popup('GOLDEN GIFT +50!');beep(880,.12)}
+  if(g.y>H+20)g.dead=true}
+ S.gifts=S.gifts.filter(o=>!o.dead);
+ // spikes (angry hazard)
+ for(const s of S.spikes){fall(s);const d=Math.hypot(s.x-S.px,s.y-py);
+  if(d<S.pr+11){s.dead=true;burst(s.x,s.y,'#f87171',12);hit('SPIKED!')}
+  else if(!s.near&&Math.abs(s.y-py)<8&&Math.abs(s.x-S.px)<S.pr+26&&S.nearCD<=0){s.near=true;S.nearCD=1;S.score+=5;popup('SO CLOSE! +5')}
+  if(s.y>H+24)s.dead=true}
+ S.spikes=S.spikes.filter(o=>!o.dead);
+ // snowmen: smashable only when you are bigger (they turn scared + pale + shake first)
+ for(const m of S.men){fall(m);const d=Math.hypot(m.x-S.px,m.y-py);
+  if(d<S.pr+m.r*.8){if(S.pr>=m.r){m.dead=true;S.score+=30;S.pr=Math.min(46,S.pr+1);burst(m.x,m.y,'#fff',18);burst(m.x,m.y,'#f97316',6);popup('SNOWMAN SMASHED!');beep(300,.12)}
+   else{m.dead=true;burst(m.x,m.y,'#f87171',12);hit('HE SAT ON YOU!')}}
+  if(m.y>H+40)m.dead=true}
+ S.men=S.men.filter(o=>!o.dead);
+ for(const p of S.pens){p.x+=p.vx*dt;p.ph+=dt*6;if(p.x>W+36)p.dead=true}S.pens=S.pens.filter(o=>!o.dead);
+ for(const t of S.trees){t.y+=scroll*.85*dt;if(t.y>H+30){t.y=-30;t.x=Math.random()<.5?4+Math.random()*14:W-18-Math.random()*14}}
+ for(const f of S.flakes){f.y+=f.v*dt;f.x+=Math.sin(S.t+f.ph)*8*dt;if(f.y>H){f.y=0;f.x=Math.random()*W}}
+ for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}S.parts=S.parts.filter(p=>p.l>0);
+ S.trail.push({x:S.px,y:py+S.pr-2,r:S.pr*.7,l:.3});if(S.trail.length>14)S.trail.shift();
+ for(const t of S.trail)t.l-=dt;S.trail=S.trail.filter(t=>t.l>0);
+ document.getElementById('score').textContent=S.score;
+ document.getElementById('size').textContent=Math.round(S.pr);
+ document.getElementById('combo').textContent=S.combo>1?'🔥 x'+S.combo:'';
+}
+function face(cx,cy,eye,angry,scared){
+ x.fillStyle='#0f172a';
+ if(scared){x.beginPath();x.arc(cx-eye,cy,2.6,0,7);x.arc(cx+eye,cy,2.6,0,7);x.fill();x.beginPath();x.arc(cx,cy+6,3.4,0,7);x.fill()}
+ else{x.beginPath();x.arc(cx-eye,cy,2.2,0,7);x.arc(cx+eye,cy,2.2,0,7);x.fill();
+  x.strokeStyle='#0f172a';x.lineWidth=2;x.beginPath();x.arc(cx,cy+3,5,.15*Math.PI,.85*Math.PI);x.stroke();
+  if(angry){x.beginPath();x.moveTo(cx-eye-3,cy-7);x.lineTo(cx-eye+3,cy-4);x.moveTo(cx+eye+3,cy-7);x.lineTo(cx+eye-3,cy-4);x.stroke()}}
+}
+function draw(){
+ x.save();if(S.shake>0)x.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+ // slope stripes
+ x.fillStyle='rgba(255,255,255,.06)';const off=(S.t*150)%56;for(let yy=-56+off;yy<H;yy+=56)x.fillRect(0,yy,W,20);
+ // trees (background family)
+ for(const t of S.trees){x.save();x.translate(t.x+10,t.y);x.rotate(Math.sin(S.t*2+t.ph)*.06);x.fillStyle='#14532d';x.beginPath();x.moveTo(0,-20*t.s);x.lineTo(11*t.s,6*t.s);x.lineTo(-11*t.s,6*t.s);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(0,-16*t.s,4*t.s,0,7);x.fill();x.restore()}
+ for(const f of S.flakes){x.fillStyle='rgba(255,255,255,.7)';x.beginPath();x.arc(f.x,f.y,f.r,0,7);x.fill()}
+ // sun (melt phase)
+ if(S.phase>=2){const sr=24+Math.sin(S.t*3)*3;x.save();x.shadowColor='#facc15';x.shadowBlur=26;x.fillStyle='#facc15';x.beginPath();x.arc(W-44,42,sr,0,7);x.fill();x.restore();face(W-44,40,8,true,false)}
+ // avalanche wall
+ if(S.phase>=3&&S.avaY>-60){x.fillStyle='rgba(226,232,240,.92)';x.beginPath();x.moveTo(0,0);x.lineTo(W,0);x.lineTo(W,S.avaY+18);for(let px=0;px<=W;px+=28)x.arc(px,S.avaY+18,14,0,Math.PI);x.fill();x.fillStyle='#0f172a';x.font='bold 13px system-ui';x.textAlign='center';x.fillText('😤 AVALANCHE',W/2,Math.max(14,S.avaY-2))}
+ // piles glowing
+ for(const p of S.piles){x.save();x.shadowColor='#22d3ee';x.shadowBlur=14+Math.sin(S.t*6+p.ph)*5;x.fillStyle='#e0f2fe';x.beginPath();x.arc(p.x,p.y,p.r,Math.PI,0);x.fill();x.restore();x.fillStyle='#0f172a';x.beginPath();x.arc(p.x-3,p.y-4,1.6,0,7);x.arc(p.x+3,p.y-4,1.6,0,7);x.fill()}
+ // gifts glowing gold
+ for(const g of S.gifts){x.save();x.translate(g.x,g.y);x.rotate(Math.sin(g.ph)*.2);x.shadowColor='#fbbf24';x.shadowBlur=18;x.fillStyle='#f59e0b';x.fillRect(-12,-10,24,20);x.fillStyle='#ef4444';x.fillRect(-2.5,-10,5,20);x.fillRect(-12,-2.5,24,5);x.restore()}
+ // spikes angry red
+ for(const s of S.spikes){x.save();x.translate(s.x,s.y);x.fillStyle='#dc2626';x.beginPath();x.moveTo(0,-15);x.lineTo(10,10);x.lineTo(-10,10);x.fill();x.fillStyle='#fca5a5';x.beginPath();x.moveTo(0,-15);x.lineTo(4,4);x.lineTo(-4,4);x.fill();x.restore();face(s.x,s.y+3,3.5,true,false)}
+ // snowmen
+ for(const m of S.men){const scared=S.pr>=m.r;const mx=m.x+(scared?Math.sin(S.t*30+m.ph)*2:0);x.save();if(scared){x.globalAlpha=.75}
+  x.fillStyle=scared?'#cbd5e1':'#f8fafc';x.beginPath();x.arc(mx,m.y+m.r*.45,m.r*.78,0,7);x.arc(mx,m.y-m.r*.25,m.r*.55,0,7);x.fill();
+  x.fillStyle='#f97316';x.beginPath();x.moveTo(mx,m.y-m.r*.25);x.lineTo(mx+9,m.y-m.r*.15);x.lineTo(mx,m.y-m.r*.08);x.fill();
+  x.strokeStyle='#dc2626';x.lineWidth=4;x.beginPath();x.moveTo(mx-m.r*.5,m.y-m.r*.02);x.lineTo(mx+m.r*.5,m.y-m.r*.02);x.stroke();x.restore();face(mx,m.y-m.r*.3,m.r*.2,!scared,scared)}
+ // penguins (decorative sliders)
+ for(const p of S.pens){x.save();x.translate(p.x,p.y+Math.sin(p.ph)*2);x.fillStyle='#1e293b';x.beginPath();x.ellipse(0,0,13,16,0,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.ellipse(0,3,8,11,0,0,7);x.fill();x.fillStyle='#f97316';x.beginPath();x.moveTo(-3,-6);x.lineTo(4,-4);x.lineTo(-3,-2);x.fill();x.fillStyle='#0f172a';x.beginPath();x.arc(-3,-9,1.8,0,7);x.arc(3,-9,1.8,0,7);x.fill();x.restore()}
+ const py=H-110;
+ // trail
+ for(const t of S.trail){x.fillStyle=goldTrail?'rgba(251,191,36,.35)':'rgba(125,211,252,.3)';x.beginPath();x.arc(t.x,t.y,t.r,0,7);x.fill()}
+ // player snowball
+ x.save();x.translate(S.px,py);if(S.invuln>0&&Math.floor(S.t*12)%2===0)x.globalAlpha=.45;
+ const sq=1+Math.sin(S.roll*4)*.04;x.scale(1/sq,sq);
+ x.fillStyle='#f8fafc';x.beginPath();x.arc(0,0,S.pr,0,7);x.fill();x.strokeStyle='#bae6fd';x.lineWidth=2;x.stroke();
+ x.fillStyle='#e2e8f0';x.beginPath();x.arc(-S.pr*.35,S.pr*.3,S.pr*.22,0,7);x.arc(S.pr*.4,S.pr*.45,S.pr*.16,0,7);x.fill();x.restore();
+ face(S.px,py-2,Math.max(4,S.pr*.32),S.phase>=2,false);
+ x.fillStyle='#f97316';x.beginPath();x.moveTo(S.px,py+1);x.lineTo(S.px+8,py+4);x.lineTo(S.px,py+6);x.fill();
+ for(const p of S.parts){x.globalAlpha=Math.max(0,p.l*1.8);x.fillStyle=p.col;x.beginPath();x.arc(p.x,p.y,3.4,0,7);x.fill()}x.globalAlpha=1;
+ if(S.popT>0){x.font='bold 24px system-ui';x.textAlign='center';x.fillStyle='#fde68a';x.strokeStyle='#0f172a';x.lineWidth=5;const a=Math.min(1,S.popT);x.globalAlpha=a;x.strokeText(S.pop,W/2,86);x.fillText(S.pop,W/2,86);x.globalAlpha=1}
+ x.restore();
+}
+function loop(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(!S.over)step(dt);draw();if(!S.over)raf=requestAnimationFrame(loop)}
+document.getElementById('again').onclick=reset;
+document.getElementById('share').onclick=()=>{const t='I scored '+S.score+' in SNOWBALL BETRAYAL! ☃️ Rank: '+document.getElementById('rank').textContent+' https://tuannx.github.io/daily-mini-games/games/snowball-betrayal.html';if(navigator.clipboard)navigator.clipboard.writeText(t);document.getElementById('share').textContent='✅ COPIED!'};
+reset();
+</script></body></html>
