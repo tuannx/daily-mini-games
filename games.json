@@ -564,5 +564,14 @@
   "mechanic": "Grow-and-smash snowball roller (sun melts you, avalanche chases)",
   "tagline": "Grow huge. Smash snowmen. At 25s the sun melts you — and at 40s the avalanche hunts.",
   "title": "SNOWBALL BETRAYAL!"
+ },
+ {
+  "date": "2026-12-03",
+  "day": 64,
+  "emoji": "🎁",
+  "file": "games/chimney-drop.html",
+  "mechanic": "Timing-drop present stacker (jelly bounce, wind gusts, golden presents)",
+  "tagline": "Drop the gift. Stack the tower. At 12s the presents turn to jelly — and the tower has opinions.",
+  "title": "CHIMNEY DROP!"
  }
 ]
