@@ -573,5 +573,14 @@
   "mechanic": "Timing-drop present stacker (jelly bounce, wind gusts, golden presents)",
   "tagline": "Drop the gift. Stack the tower. At 12s the presents turn to jelly — and the tower has opinions.",
   "title": "CHIMNEY DROP!"
+ },
+ {
+  "date": "2026-12-04",
+  "day": 65,
+  "emoji": "📹",
+  "file": "games/join-the-meeting.html",
+  "mechanic": "Fake-button meeting joiner (buttons swap, popup storm, 99% stall)",
+  "tagline": "Tap the REAL join. Fakes bite, popups lie, and it stalls at 99%.",
+  "title": "JOIN THE MEETING!"
  }
 ]

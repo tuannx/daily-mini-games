@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>JOIN THE MEETING!</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden}
+h1{font-size:clamp(19px,5vw,30px);color:#22d3ee;text-shadow:0 0 18px #0e7490;margin:8px}
+#hook{color:#fde68a;font-weight:700;font-size:clamp(13px,3.5vw,17px)}
+#hud{display:flex;gap:14px;font-size:clamp(13px,4vw,18px);font-weight:700;margin:6px;flex-wrap:wrap;justify-content:center}
+#hud .combo{color:#4ade80}
+#barwrap{width:min(420px,96vw);height:16px;background:#1e293b;border-radius:99px;overflow:hidden;border:1px solid #334155}
+#bar{height:100%;width:0%;background:linear-gradient(90deg,#22d3ee,#4ade80);transition:width .18s}
+canvas{background:linear-gradient(#0b1030,#1e1b4b);border:2px solid #0e7490;border-radius:12px;touch-action:none;max-width:96vw}
+button{background:#0e7490;color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;min-height:48px}
+#over{display:none;text-align:center;padding:10px}#over p{margin:8px;font-size:18px}
+#rank{color:#fde68a;font-weight:800}
+</style></head><body>
+<h1>📹 JOIN THE MEETING!</h1><div id="hook">Tap the REAL join. Fakes bite.</div>
+<div id="hud"><span>⭐ <span id="score">0</span></span><span class="combo" id="combo"></span><span>❤️ <span id="hp">3</span></span><span>⏱️ <span id="time">60</span></span><span>🏆 <span id="best">0</span></span></div>
+<div id="barwrap"><div id="bar"></div></div>
+<canvas id="c" width="420" height="520"></canvas>
+<div id="over"><p id="overmsg"></p><p id="rank"></p><button id="again">▶ ONE MORE TRY</button> <button id="share">📋 COPY RESULT</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=420,H=520;
+let S,raf,last;
+const best=+localStorage.getItem('jm_best')||0;document.getElementById('best').textContent=best;
+function beep(f,d){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.08));o.start();o.stop(a.currentTime+(d||.08))}catch(e){}}
+function reset(){
+ S={t:0,time:60,score:0,combo:0,comboT:0,over:false,win:false,hp:3,prog:0,btns:[],popup:null,popT:0,pop:'',parts:[],icons:[],hand:{x:W/2,y:H/2,sq:0},shake:0,phase:0,swapT:0,stall:0,stalled:false,popTimer:5,bossT:0};
+ for(let i=0;i<9;i++)S.icons.push({x:Math.random()*W,y:40+Math.random()*(H-90),k:['🎤','📷','📶','🔋','💬'][i%5],v:8+Math.random()*16,ph:Math.random()*6});
+ spawnRound();
+ document.getElementById('hp').textContent='3';document.getElementById('time').textContent='60';
+ document.getElementById('bar').style.width='0%';
+ document.getElementById('over').style.display='none';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function popup(t){S.pop=t;S.popT=1.15}
+function burst(px,py,col,n){for(let i=0;i<(n||12);i++){const a=Math.random()*6.28,s=40+Math.random()*160;S.parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.55,col})}}
+function spawnRound(){
+ S.btns=[];
+ const nFake=S.phase>=2?3:(S.t>=6?2:1);
+ const golden=Math.random()<.09;
+ const spots=[];
+ let tries=0;
+ while(spots.length<nFake+1&&tries<300){tries++;const bx=70+Math.random()*(W-140),by=110+Math.random()*(H-190);if(spots.every(s=>Math.hypot(s.x-bx,s.y-by)>118))spots.push({x:bx,y:by})}
+ spots.forEach((s,i)=>{S.btns.push({x:s.x,y:s.y,tx:s.x,ty:s.y,real:i===0,golden:i===0&&golden,r:i===0&&golden?34:40,laugh:0,wob:Math.random()*6,swapPh:0})});
+ // shuffle so real isn't always first drawn position bias
+ S.btns.sort(()=>Math.random()-.5);
+}
+function endGame(win){
+ if(S.over)return;S.over=true;S.win=win;
+ if(S.score>best)localStorage.setItem('jm_best',S.score);
+ if(win)localStorage.setItem('jm_joined','1');
+ const msgs=win?['YOU JOINED. NOBODY ELSE DID.','IN! ONLY 47 POPUPS DIED.']:['THE MEETING ENDED WITHOUT YOU.','IT WAS RESCHEDULED. AGAIN.','YOUR BOSS SAW "CONNECTING…"'];
+ document.getElementById('overmsg').textContent=msgs[Math.floor(Math.random()*msgs.length)];
+ const r=S.score>=600?'👑 MEETING LEGEND':S.score>=420?'🥇 POPUP SLAYER':S.score>=260?'🥈 PROFESSIONAL JOINER':S.score>=120?'🥉 CERTIFIED CLICKER':'📹 STILL CONNECTING…';
+ document.getElementById('rank').textContent='Rank: '+r+' — Score '+S.score+' — Progress '+Math.floor(S.prog)+'%';
+ document.getElementById('over').style.display='block';beep(win?880:140,.3);
+}
+function tapAt(px,py){
+ if(S.over)return;
+ S.hand.x=px;S.hand.y=py;S.hand.sq=1;
+ // popup first: only its X closes it; body clicks bounce
+ if(S.popup){
+  const p=S.popup;
+  if(Math.abs(px-(p.x+p.w/2-18))<20&&Math.abs(py-(p.y+18))<20){burst(p.x+p.w/2,p.y+20,'#94a3b8',10);S.popup=null;S.score+=15;popup('POPUP DOWN! +15');beep(700,.07);return}
+  if(px>p.x&&px<p.x+p.w&&py>p.y&&py<p.y+p.h){p.shake=1;popup('CLOSE IT FIRST!');beep(150,.1);return}
+ }
+ // buttons: smallest distance first
+ let hit=null;
+ for(const b of S.btns){if(Math.hypot(px-b.x,py-b.y)<b.r+8){hit=b;break}}
+ if(!hit){
+  // near miss on the real button?
+  const rb=S.btns.find(b=>b.real);
+  if(rb&&Math.hypot(px-rb.x,py-rb.y)<rb.r+30){popup('SO CLOSE!');S.score+=2;beep(420,.05)}
+  return;
+ }
+ if(hit.real){
+  if(S.stall>0){popup('BUFFERING…');return}
+  S.combo++;S.comboT=2.4;
+  let gain=hit.golden?18:7;
+  let np=S.prog+gain;
+  if(np>=99&&!S.stalled){S.prog=99;S.stalled=true;S.stall=1.5;popup('STUCK AT 99%!');beep(200,.2);document.getElementById('bar').style.width='99%';return}
+  if(np>=100){S.prog=100;document.getElementById('bar').style.width='100%';const pts=(hit.golden?120:50)+Math.min(40,S.combo*4);S.score+=pts;burst(hit.x,hit.y,'#4ade80',18);beep(980,.15);endGame(true);return}
+  S.prog=np;
+  const pts=(hit.golden?90:30)+Math.min(40,S.combo*4);S.score+=pts;
+  popup(hit.golden?'GOLDEN JOIN! +'+pts:'JOINED A PIECE! +'+pts);
+  burst(hit.x,hit.y,hit.golden?'#fbbf24':'#4ade80',14);beep(hit.golden?920:640,.09);
+  // phase>=1: swap shuffle before next round
+  if(S.phase>=1){S.swapT=.5;for(const b of S.btns)b.swapPh=1}
+  spawnRound();
+ }else{
+  S.hp--;S.combo=0;S.shake=10;hit.laugh=1;hit.r+=7;
+  popup('FAKE! IT BITES!');
+  document.getElementById('hp').textContent=Math.max(0,S.hp);
+  burst(hit.x,hit.y,'#f87171',10);beep(110,.22);
+  if(S.hp<=0)endGame(false);
+ }
+}
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();tapAt((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)});
+cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();S.hand.x=(e.clientX-r.left)*W/r.width;S.hand.y=(e.clientY-r.top)*H/r.height});
+addEventListener('keydown',e=>{
+ if(e.key===' '){e.preventDefault();tapAt(S.hand.x,S.hand.y)}
+ if(e.key==='ArrowLeft')S.hand.x=Math.max(10,S.hand.x-26);
+ if(e.key==='ArrowRight')S.hand.x=Math.min(W-10,S.hand.x+26);
+ if(e.key==='ArrowUp')S.hand.y=Math.max(10,S.hand.y-26);
+ if(e.key==='ArrowDown')S.hand.y=Math.min(H-10,S.hand.y+26);
+});
+document.getElementById('again').onclick=()=>reset();
+document.getElementById('share').onclick=()=>{const t='I scored '+S.score+' and reached '+Math.floor(S.prog)+'% in JOIN THE MEETING! The fakes bite. 📹 https://tuannx.github.io/daily-mini-games/games/join-the-meeting.html';if(navigator.clipboard)navigator.clipboard.writeText(t);popup('COPIED!')};
+function spawnPopup(){
+ const kinds=['🍪 COOKIES?','⬆️ UPDATE REQUIRED','🔐 CODE: 000000','🎤 MIC CHECK?','📦 STORAGE FULL'];
+ const w=190,h=96;
+ S.popup={x:20+Math.random()*(W-w-40),y:90+Math.random()*(H-h-160),w:w,h:h,kind:kinds[Math.floor(Math.random()*kinds.length)],shake:0,ph:Math.random()*6};
+}
+function step(dt){
+ S.t+=dt;if(S.popT>0)S.popT-=dt;
+ if(S.comboT>0){S.comboT-=dt;if(S.comboT<=0)S.combo=0}
+ if(S.shake>0)S.shake*=Math.pow(.001,dt);
+ if(S.hand.sq>0)S.hand.sq=Math.max(0,S.hand.sq-dt*6);
+ if(S.stall>0){S.stall-=dt;if(S.stall<=0){popup('OK FINE. 100 SOON.');}}
+ S.time-=dt;
+ if(S.time<=0){S.time=0;if(S.prog>=100)endGame(true);else endGame(false)}
+ // phases: 1 swap (12s), 2 popup storm (25s), 3 flee + boss (40s)
+ if(S.phase<1&&S.t>=12){S.phase=1;popup('THE BUTTONS SWAP NOW!');beep(220,.15)}
+ if(S.phase<2&&S.t>=25){S.phase=2;popup('POPUP STORM!');beep(90,.25)}
+ if(S.phase<3&&S.t>=40){S.phase=3;popup('BOSS JOINED EARLY!');beep(160,.25)}
+ if(S.swapT>0){S.swapT-=dt;if(S.swapT<=0){const pos=S.btns.map(b=>({x:b.x,y:b.y}));pos.sort(()=>Math.random()-.5);S.btns.forEach((b,i)=>{b.tx=pos[i].x;b.ty=pos[i].y});popup('SWAPPED!')}}
+ for(const b of S.btns){
+  b.x+=(b.tx-b.x)*Math.min(1,dt*10);b.y+=(b.ty-b.y)*Math.min(1,dt*10);
+  if(b.laugh>0)b.laugh=Math.max(0,b.laugh-dt*1.4);
+  if(b.swapPh>0)b.swapPh=Math.max(0,b.swapPh-dt*2);
+  // phase 3: real button flees the hand
+  if(S.phase>=3&&b.real){
+   const dx=b.x-S.hand.x,dy=b.y-S.hand.y,d=Math.hypot(dx,dy);
+   if(d<110&&d>1){b.tx=Math.max(46,Math.min(W-46,b.x+dx/d*46));b.ty=Math.max(80,Math.min(H-60,b.y+dy/d*46))}
+  }
+ }
+ // popups
+ S.popTimer-=dt;
+ const interval=S.phase>=2?3.2:6.5;
+ if(S.popTimer<=0){S.popTimer=interval+Math.random()*1.6;if(!S.popup)spawnPopup()}
+ if(S.popup&&S.popup.shake>0)S.popup.shake=Math.max(0,S.popup.shake-dt*4);
+ for(const ic of S.icons){ic.y+=Math.sin(S.t+ic.ph)*6*dt;ic.x+=ic.v*dt;if(ic.x>W+20){ic.x=-20;ic.y=40+Math.random()*(H-90)}}
+ for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt}S.parts=S.parts.filter(p=>p.l>0);
+ document.getElementById('score').textContent=S.score;
+ document.getElementById('time').textContent=Math.ceil(S.time);
+ document.getElementById('combo').textContent=S.combo>1?'🔥 x'+S.combo:'';
+ if(S.stall<=0)document.getElementById('bar').style.width=S.prog+'%';
+}
+function face(cx,cy,kind){
+ x.fillStyle='#0f172a';
+ if(kind==='happy'){x.beginPath();x.arc(cx-7,cy-2,2.4,0,7);x.arc(cx+7,cy-2,2.4,0,7);x.fill();x.strokeStyle='#0f172a';x.lineWidth=2;x.beginPath();x.arc(cx,cy+2,6,.15*Math.PI,.85*Math.PI);x.stroke()}
+ else if(kind==='angry'){x.beginPath();x.arc(cx-7,cy,2.6,0,7);x.arc(cx+7,cy,2.6,0,7);x.fill();x.strokeStyle='#0f172a';x.lineWidth=2.4;x.beginPath();x.moveTo(-11+cx,cy-9);x.lineTo(-3+cx,cy-5);x.moveTo(11+cx,cy-9);x.lineTo(3+cx,cy-5);x.stroke();x.beginPath();x.arc(cx,cy+10,4.6,.15*Math.PI+Math.PI,.85*Math.PI+Math.PI);x.stroke()}
+ else{x.beginPath();x.arc(cx-6,cy,2.2,0,7);x.arc(cx+6,cy,2.2,0,7);x.fill();x.strokeStyle='#0f172a';x.lineWidth=2;x.beginPath();x.moveTo(cx-5,cy+7);x.lineTo(cx+5,cy+7);x.stroke()}
+}
+function drawBtn(b){
+ const pulse=1+Math.sin(S.t*5+b.wob)*.045;
+ const flash=b.swapPh>0?Math.sin(S.t*30)*.5+.5:0;
+ x.save();x.translate(b.x,b.y);x.scale(pulse,pulse);
+ if(b.real){x.shadowColor=b.golden?'#fbbf24':'#4ade80';x.shadowBlur=20}
+ x.fillStyle=b.real?(b.golden?'#f59e0b':'#16a34a'):'#b91c1c';
+ if(flash>0&&S.phase>=1){x.globalAlpha=.55+.45*flash}
+ x.beginPath();x.arc(0,0,b.r,0,7);x.fill();x.shadowBlur=0;x.globalAlpha=1;
+ x.fillStyle='rgba(255,255,255,.92)';x.font='800 13px system-ui';x.textAlign='center';
+ x.fillText(b.real?'JOIN':'JOIN',0,-8);
+ face(0,10,b.real?'happy':'angry');
+ if(b.laugh>0){x.fillStyle='#fff';x.font='800 12px system-ui';x.fillText('HA HA!',0,-b.r-8)}
+ x.restore();
+}
+function draw(){
+ x.save();if(S.shake>0)x.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+ // meeting window chrome
+ x.fillStyle='#111827';x.fillRect(0,0,W,34);
+ x.fillStyle='#f87171';x.beginPath();x.arc(16,17,6,0,7);x.fill();
+ x.fillStyle='#fbbf24';x.beginPath();x.arc(36,17,6,0,7);x.fill();
+ x.fillStyle='#4ade80';x.beginPath();x.arc(56,17,6,0,7);x.fill();
+ x.fillStyle='#94a3b8';x.font='700 13px system-ui';x.textAlign='left';x.fillText('team-call — 47 waiting…',76,22);
+ // drifting icons (background family)
+ x.font='19px system-ui';x.textAlign='center';
+ for(const ic of S.icons){x.globalAlpha=.34;x.fillText(ic.k,ic.x,ic.y)}x.globalAlpha=1;
+ // boss avatar (phase 3)
+ if(S.phase>=3){x.save();x.translate(W-44,64+Math.sin(S.t*2)*4);x.fillStyle='#7c3aed';x.beginPath();x.arc(0,0,22,0,7);x.fill();face(0,0,'angry');x.fillStyle='#fff';x.font='800 9px system-ui';x.textAlign='center';x.fillText('BOSS',0,34);x.restore()}
+ for(const b of S.btns)drawBtn(b);
+ // popup modal
+ if(S.popup){const p=S.popup;x.save();x.translate(p.x+(p.shake>0?Math.sin(S.t*40)*4*p.shake:0),p.y);
+  x.fillStyle='#e2e8f0';x.strokeStyle='#64748b';x.lineWidth=2;
+  x.beginPath();x.roundRect(0,0,p.w,p.h,10);x.fill();x.stroke();
+  x.fillStyle='#f87171';x.beginPath();x.arc(p.w-18,18,11,0,7);x.fill();
+  x.fillStyle='#fff';x.font='900 14px system-ui';x.textAlign='center';x.fillText('✕',p.w-18,23);
+  x.fillStyle='#0f172a';x.font='800 16px system-ui';x.fillText(p.kind,p.w/2,46);
+  face(p.w/2,68,'meh');x.restore()}
+ for(const p of S.parts){x.globalAlpha=Math.max(0,p.l*1.8);x.fillStyle=p.col;x.beginPath();x.arc(p.x,p.y,3.4,0,7);x.fill()}x.globalAlpha=1;
+ // player hand cursor
+ const sq=1-S.hand.sq*.25;
+ x.save();x.translate(S.hand.x,S.hand.y);x.scale(sq,2-sq>1.3?1.3:2-sq);x.font='26px system-ui';x.textAlign='center';x.fillText('👆',0,8);x.restore();
+ if(S.stall>0){x.fillStyle='#fde68a';x.font='900 26px system-ui';x.textAlign='center';x.fillText('BUFFERING…',W/2,250)}
+ if(S.popT>0){x.globalAlpha=Math.min(1,S.popT*2);x.fillStyle='#fde68a';x.font='800 23px system-ui';x.textAlign='center';x.fillText(S.pop,W/2,196);x.globalAlpha=1}
+ if(S.over){x.fillStyle='rgba(0,0,0,.45)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='800 29px system-ui';x.textAlign='center';x.fillText(S.win?'🎉 YOU ARE IN!':'📵 NEVER JOINED.',W/2,250)}
+ x.restore();
+}
+function loop(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(!S.over)step(dt);draw();raf=requestAnimationFrame(loop)}
+reset();
+</script></body></html>
