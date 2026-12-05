@@ -582,5 +582,14 @@
   "mechanic": "Fake-button meeting joiner (buttons swap, popup storm, 99% stall)",
   "tagline": "Tap the REAL join. Fakes bite, popups lie, and it stalls at 99%.",
   "title": "JOIN THE MEETING!"
+ },
+ {
+  "date": "2026-12-05",
+  "day": 66,
+  "emoji": "🕊️",
+  "file": "games/panic-pigeon.html",
+  "mechanic": "Hat-stack pigeon dodger (hats dodge, broom rain, uncle sweep)",
+  "tagline": "Stack the hats. Dodge the broom. At 12s the hats dodge YOU.",
+  "title": "PANIC PIGEON!"
  }
 ]

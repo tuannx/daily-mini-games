@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PANIC PIGEON!</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden}
+h1{font-size:clamp(19px,5vw,30px);color:#22d3ee;text-shadow:0 0 18px #0e7490;margin:8px}
+#hook{color:#fde68a;font-weight:700;font-size:clamp(13px,3.5vw,17px)}
+#hud{display:flex;gap:14px;font-size:clamp(13px,4vw,18px);font-weight:700;margin:6px;flex-wrap:wrap;justify-content:center}
+#hud .combo{color:#4ade80}
+canvas{background:linear-gradient(#0b2a4a,#14532d);border:2px solid #0e7490;border-radius:12px;touch-action:none;max-width:96vw}
+button{background:#0e7490;color:#fff;border:0;border-radius:10px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;min-height:48px}
+#over{display:none;text-align:center;padding:10px}#over p{margin:8px;font-size:18px}
+#rank{color:#fde68a;font-weight:800}
+</style></head><body>
+<h1>🕊️ PANIC PIGEON!</h1><div id="hook">Stack the hats. Dodge the broom.</div>
+<div id="hud"><span>⭐ <span id="score">0</span></span><span class="combo" id="combo"></span><span>🎩 <span id="stack">0</span></span><span>❤️ <span id="hp">3</span></span><span>⏱️ <span id="time">60</span></span><span>🏆 <span id="best">0</span></span></div>
+<canvas id="c" width="420" height="520"></canvas>
+<div id="over"><p id="overmsg"></p><p id="rank"></p><button id="again">▶ ONE MORE TRY</button> <button id="share">📋 COPY RESULT</button></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),W=420,H=520,GY=470;
+let S,raf,last;
+const best=+localStorage.getItem('pp_best')||0;document.getElementById('best').textContent=best;
+function beep(f,d){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.08));o.start();o.stop(a.currentTime+(d||.08))}catch(e){}}
+function reset(){
+ S={t:0,time:60,score:0,combo:0,comboT:0,over:false,hp:3,stack:0,objs:[],parts:[],clouds:[],pop:'',popT:0,shake:0,phase:0,spawnT:0,wind:0,windT:4,uncle:null,uncleT:38,invuln:0,hatsDodgedAnnounced:false};
+ for(let i=0;i<6;i++)S.clouds.push({x:Math.random()*W,y:20+Math.random()*90,v:6+Math.random()*10,s:.7+Math.random()*.8});
+ document.getElementById('hp').textContent='3';document.getElementById('time').textContent='60';document.getElementById('score').textContent='0';document.getElementById('stack').textContent='0';
+ document.getElementById('over').style.display='none';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+ S.px=W/2;S.pvx=0;S.keys={};S.faceT=0;
+}
+function popup(t){S.pop=t;S.popT=1.15}
+function burst(px,py,col,n){for(let i=0;i<(n||12);i++){const a=Math.random()*6.28,s=40+Math.random()*160;S.parts.push({x:px,y:py,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.55,col})}}
+function spawn(){
+ const r=Math.random();
+ const spd=90+S.t*2.2+(S.phase>=2?35:0);
+ if(r<.58){ // hat - ONLY glowing collectible family
+   S.objs.push({k:'hat',x:30+Math.random()*(W-60),y:-30,vy:spd*(0.9+Math.random()*.35),vx:0,wob:Math.random()*6,dodge:S.phase>=1});
+ } else if(r<.65){ // golden crown - rare, same glowing family, bigger reward
+   S.objs.push({k:'crown',x:30+Math.random()*(W-60),y:-30,vy:spd*1.05,vx:0,wob:Math.random()*6,dodge:S.phase>=1});
+ } else if(r<.85){ // broom hazard
+   S.objs.push({k:'broom',x:30+Math.random()*(W-60),y:-36,vy:spd*(1.05+Math.random()*.3),vx:0,wob:Math.random()*6,spin:0});
+ } else { // slipper hazard
+   S.objs.push({k:'slipper',x:30+Math.random()*(W-60),y:-30,vy:spd*1.25,vx:0,wob:Math.random()*6,bounce:0});
+ }
+}
+function hitHazard(o){
+ if(S.invuln>0)return;
+ S.hp--;S.invuln=1.1;S.shake=8;S.combo=0;
+ const dropped=Math.min(S.stack,3);S.stack-=dropped;
+ burst(S.px,GY-40,'#f87171',16);burst(S.px,GY-60,'#e2e8f0',8);
+ popup(dropped>0?'HATS DOWN!':'OUCH!');
+ document.getElementById('hp').textContent=Math.max(0,S.hp);
+ beep(130,.18);
+ if(S.hp<=0)endGame(false);
+}
+function endGame(win){
+ if(S.over)return;S.over=true;
+ if(S.score>best)localStorage.setItem('pp_best',S.score);
+ if(S.stack>=(+localStorage.getItem('pp_stack')||0))localStorage.setItem('pp_stack',S.stack);
+ const msgs=win?['HAT KING. PARK LEGEND.','60 SECONDS. STILL STACKED.']:['BROOMED. HATLESS. HUMBLED.','THE UNCLE WINS. AGAIN.','ZERO HATS. FULL SHAME.'];
+ document.getElementById('overmsg').textContent=msgs[Math.floor(Math.random()*msgs.length)];
+ const r=S.score>=700?'👑 HAT EMPEROR':S.score>=500?'🥇 PARK MENACE':S.score>=320?'🥈 CERTIFIED STEALER':S.score>=150?'🥉 WOBBLY STACKER':'🕊️ JUST A PIGEON';
+ document.getElementById('rank').textContent='Rank: '+r+' — Score '+S.score+' — Tallest stack '+S.stack;
+ document.getElementById('over').style.display='block';beep(win?880:140,.3);
+}
+let pointerX=null;
+cv.addEventListener('pointermove',e=>{const r=cv.getBoundingClientRect();pointerX=(e.clientX-r.left)*W/r.width});
+cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect();pointerX=(e.clientX-r.left)*W/r.width;if(S&&S.over)reset()});
+addEventListener('keydown',e=>{if(!S)return;S.keys[e.key]=true;if(S.over&&(e.key===' '||e.key==='Enter'))reset()});
+addEventListener('keyup',e=>{if(S)S.keys[e.key]=false});
+function loop(now){
+ raf=requestAnimationFrame(loop);
+ let dt=Math.min(.033,(now-last)/1000);last=now;
+ if(!S||S.over){draw();return}
+ S.t+=dt;S.time=Math.max(0,60-S.t);
+ document.getElementById('time').textContent=Math.ceil(S.time);
+ if(S.time<=0){endGame(S.score>=150);draw();return}
+ // phases
+ const np=S.t>=40?3:S.t>=25?2:S.t>=12?1:0;
+ if(np!==S.phase){S.phase=np;popup(np===1?'THE HATS DODGE!':np===2?'BROOM RAIN!':'UNCLE INCOMING!');beep(520,.12)}
+ if(S.comboT>0){S.comboT-=dt;if(S.comboT<=0)S.combo=0}
+ document.getElementById('combo').textContent=S.combo>=3?('COMBO x'+S.combo):'';
+ if(S.popT>0)S.popT-=dt;
+ if(S.invuln>0)S.invuln-=dt;
+ if(S.shake>0)S.shake*=0.85;
+ // wind
+ S.windT-=dt;if(S.windT<=0){S.windT=3.5+Math.random()*3;S.wind=(S.phase>=2)?(Math.random()<.5?-55:55):(Math.random()<.5?-25:25);if(S.phase>=2)popup('WIND GUST!')}
+ // movement
+ let mv=0;
+ if(S.keys['ArrowLeft']||S.keys['a'])mv-=1;
+ if(S.keys['ArrowRight']||S.keys['d'])mv+=1;
+ if(pointerX!==null){const d=pointerX-S.px;S.px+=d*Math.min(1,dt*14)}
+ S.px+=mv*300*dt+S.wind*dt;
+ S.px=Math.max(26,Math.min(W-26,S.px));
+ // spawn
+ S.spawnT-=dt;
+ const interval=Math.max(.38,.85-S.t*.008-(S.phase>=2?.12:0));
+ if(S.spawnT<=0){S.spawnT=interval;spawn()}
+ // uncle ground sweep phase 3
+ if(S.phase>=3){S.uncleT-=dt;if(S.uncleT<=0&&!S.uncle){S.uncle={x:-70,dir:1};S.uncleT=7+Math.random()*4;popup('SWEEP SWEEP!')}
+  if(S.uncle){S.uncle.x+=170*dt*S.uncle.dir;if(S.uncle.x>W+70)S.uncle=null;
+   else if(S.uncle&&Math.abs(S.uncle.x-S.px)<44&&S.invuln<=0)hitHazard({k:'uncle'});}}
+ // objects
+ for(const o of S.objs){
+   o.y+=o.vy*dt;o.wob+=dt*5;
+   if(o.dodge&&(o.k==='hat'||o.k==='crown')){ // hats flee sideways from pigeon
+     const d=o.x-S.px; if(Math.abs(d)<70&&o.y>120)o.vx=(d>0?65:-65); o.x+=o.vx*dt; o.vx*=0.94;
+   }
+   if(o.k==='broom')o.spin+=dt*3;
+   // near miss for hazards
+   if((o.k==='broom'||o.k==='slipper')&&!o.nm&&Math.abs(o.x-S.px)<52&&o.y>GY-70){o.nm=true;if(Math.abs(o.x-S.px)>26){popup('SO CLOSE!');S.score+=5;document.getElementById('score').textContent=S.score}}
+   // collect / hit at pigeon zone
+   if(o.y>GY-58&&o.y<GY+6&&Math.abs(o.x-S.px)<36){
+     if(o.k==='hat'||o.k==='crown'){
+       S.combo++;S.comboT=2.4;const gain=o.k==='crown'?50:10*Math.min(5,1+Math.floor(S.combo/4));
+       S.score+=gain;S.stack++;burst(o.x,GY-60,o.k==='crown'?'#fbbf24':'#4ade80',o.k==='crown'?20:10);
+       popup(o.k==='crown'?'CROWN! +50':'+'+gain);beep(o.k==='crown'?980:660,.07);o.dead=true;
+       document.getElementById('score').textContent=S.score;document.getElementById('stack').textContent=S.stack;
+     } else { hitHazard(o); o.dead=true; }
+   }
+   if(o.y>H+40)o.dead=true;
+ }
+ S.objs=S.objs.filter(o=>!o.dead);
+ for(const c of S.clouds){c.x+=c.v*dt;if(c.x>W+60)c.x=-60}
+ for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.l-=dt}
+ S.parts=S.parts.filter(p=>p.l>0);
+ draw();
+}
+function face(cx,cy,mood,r){
+ x.fillStyle='#fff';x.beginPath();x.arc(cx-r*.35,cy-r*.15,r*.16,0,7);x.arc(cx+r*.35,cy-r*.15,r*.16,0,7);x.fill();
+ x.fillStyle='#111';x.beginPath();x.arc(cx-r*.35,cy-r*.15,r*.07,0,7);x.arc(cx+r*.35,cy-r*.15,r*.07,0,7);x.fill();
+ x.strokeStyle='#111';x.lineWidth=2;x.beginPath();
+ if(mood==='angry'){x.moveTo(cx-r*.3,cy+r*.35);x.lineTo(cx+r*.3,cy+r*.35);x.moveTo(cx-r*.55,cy-r*.45);x.lineTo(cx-r*.15,cy-r*.3);x.moveTo(cx+r*.55,cy-r*.45);x.lineTo(cx+r*.15,cy-r*.3);}
+ else if(mood==='panic'){x.arc(cx,cy+r*.35,r*.22,0,7);}
+ else{x.arc(cx,cy+r*.1,r*.3,0,3.14);}
+ x.stroke();
+}
+function draw(){
+ x.save();x.clearRect(0,0,W,H);
+ if(S&&S.shake>0.5)x.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+ // sky clouds (background family)
+ x.font='30px serif';x.textAlign='center';
+ if(S)for(const c of S.clouds)x.fillText('☁️',c.x,c.y);
+ // trees
+ x.font='44px serif';x.fillText('🌳',28,GY+38);x.fillText('🌳',W-28,GY+38);x.fillText('🌲',70,GY+40);x.fillText('🌲',W-70,GY+40);
+ // ground
+ x.fillStyle='#166534';x.fillRect(0,GY+6,W,H-GY);x.fillStyle='#14532d';x.fillRect(0,GY+6,W,4);
+ if(!S){x.restore();return}
+ // uncle
+ if(S.uncle){x.font='52px serif';x.fillText('🧹',S.uncle.x,GY+2);x.font='40px serif';x.fillText('👴',S.uncle.x-6,GY-38);face(S.uncle.x-6,GY-58,'angry',16)}
+ // objects
+ for(const o of S.objs){
+   const wob=Math.sin(o.wob)*4;
+   if(o.k==='hat'||o.k==='crown'){
+     const pulse=1+Math.sin(o.wob*1.4)*.08;
+     x.save();x.shadowColor=o.k==='crown'?'#fbbf24':'#4ade80';x.shadowBlur=18;x.translate(o.x+wob,o.y);x.scale(pulse,pulse);
+     x.font=(o.k==='crown'?'38px':'34px')+' serif';x.fillText(o.k==='crown'?'👑':'🎩',0,10);x.restore();
+     if(o.y>40)face(o.x+wob,o.y+16,'happy',11);
+   } else if(o.k==='broom'){
+     x.save();x.translate(o.x,o.y);x.rotate(Math.sin(o.spin)*.5);x.font='40px serif';x.fillText('🧹',0,12);x.restore();face(o.x,o.y+20,'angry',11);
+   } else if(o.k==='slipper'){
+     x.save();x.translate(o.x,o.y+Math.abs(Math.sin(o.wob))*-4);x.font='36px serif';x.fillText('🩴',0,10);x.restore();face(o.x,o.y+18,'angry',11);
+   }
+ }
+ // pigeon player
+ const flap=Math.sin(S.t*14)*4, blink=S.invuln>0&&Math.floor(S.t*12)%2===0;
+ x.save();x.translate(S.px,GY-18+flap*.3);if(!blink){x.font='46px serif';x.fillText('🕊️',0,8);}
+ // hat stack on head
+ for(let i=0;i<Math.min(S.stack,8);i++){x.font='20px serif';x.fillText('🎩',Math.sin(i*1.7)*3,-16-i*11)}
+ x.restore();
+ if(!blink)face(S.px,GY-24,(S.phase>=2?'panic':'happy'),13);
+ // particles (feathers/confetti)
+ for(const p of S.parts){x.globalAlpha=Math.max(0,p.l*1.8);x.fillStyle=p.col;x.fillRect(p.x,p.y,5,5)}
+ x.globalAlpha=1;
+ // popup
+ if(S.popT>0){x.font='800 26px system-ui';x.fillStyle='#fde68a';x.strokeStyle='#000';x.lineWidth=4;const t=S.pop;x.strokeText(t,W/2,70);x.fillText(t,W/2,70)}
+ // wind lines
+ if(S.phase>=2&&Math.abs(S.wind)>40){x.font='20px serif';x.fillStyle='#bae6fd';x.fillText(S.wind>0?'💨 →':'← 💨',W/2,110)}
+ x.restore();
+}
+document.getElementById('again').onclick=reset;
+document.getElementById('share').onclick=()=>{const t='I scored '+(S?S.score:0)+' in PANIC PIGEON! — tallest hat stack '+(S?S.stack:0)+'. Broomed. Hatless. Humbled. https://tuannx.github.io/daily-mini-games/games/panic-pigeon.html';(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>popup&&0).catch(()=>{});document.getElementById('share').textContent='✅ COPIED!'};
+reset();
+</script></body></html>
