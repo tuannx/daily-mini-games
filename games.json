@@ -591,5 +591,14 @@
   "mechanic": "Hat-stack pigeon dodger (hats dodge, broom rain, uncle sweep)",
   "tagline": "Stack the hats. Dodge the broom. At 12s the hats dodge YOU.",
   "title": "PANIC PIGEON!"
+ },
+ {
+  "date": "2026-12-06",
+  "day": 67,
+  "emoji": "🌀",
+  "file": "games/swallow-everything.html",
+  "mechanic": "Grow-and-swallow vacuum arena (snacks flee, reverse-blow fake-out, cat paw boss)",
+  "tagline": "Eat the glow. At 12s the snacks grow legs and RUN — and at 25s your vacuum starts BLOWING.",
+  "title": "SWALLOW EVERYTHING!"
  }
 ]
