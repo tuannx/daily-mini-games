@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>THE ELF IS WATCHING! — Daily Mini Games</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#0a0618;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden;-webkit-user-select:none;user-select:none}
+  h1{font-size:clamp(18px,5vw,26px);margin:8px 0 2px;color:#4dff88;text-shadow:0 0 14px #4dff88;letter-spacing:1px}
+  .hook{font-size:clamp(12px,3.5vw,15px);color:#ffe14d;margin-bottom:6px}
+  #hud{display:flex;gap:14px;font-size:15px;font-weight:700;margin-bottom:6px;flex-wrap:wrap;justify-content:center}
+  #hud .lives{color:#ff5d7a}
+  #hud .combo{color:#ffe14d}
+  canvas{background:#141033;border:2px solid #4dff88;border-radius:12px;box-shadow:0 0 24px rgba(77,255,136,.35);touch-action:none;max-width:96vw}
+  #rank{margin-top:6px;font-size:13px;color:#9be7ff;min-height:18px}
+  button{background:#ff2e63;color:#fff;border:none;border-radius:10px;padding:10px 22px;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px;box-shadow:0 0 12px rgba(255,46,99,.5)}
+  button:active{transform:scale(.96)}
+  a{color:#9be7ff;font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<h1>🧝 THE ELF IS WATCHING!</h1>
+<div class="hook">Steal cookies. Freeze when he looks.</div>
+<div id="hud"><span>🍪 <span id="score">0</span></span><span class="combo" id="combo"></span><span class="lives" id="lives">❤️❤️❤️</span><span>🏆 <span id="best">0</span></span></div>
+<canvas id="c" width="420" height="600"></canvas>
+<div id="rank"></div>
+<a href="../index.html">← all games</a>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=420,H=600;
+const $=id=>document.getElementById(id);
+let best=+(localStorage.getItem('elf_best')||0); $('best').textContent=best;
+let unlocked=localStorage.getItem('elf_goldhat')==='1';
+
+// ---------- audio (WebAudio, self-made) ----------
+let AC=null;
+function beep(f,d,type,g){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=type||'square';o.frequency.value=f;v.gain.value=g||.06;o.connect(v);v.connect(AC.destination);o.start();v.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+(d||.09));o.stop(AC.currentTime+(d||.09));}catch(e){}}
+const sPop=()=>{beep(880,.08,'square',.05);setTimeout(()=>beep(1320,.07,'square',.04),40)};
+const sGold=()=>{[660,880,1100,1320].forEach((f,i)=>setTimeout(()=>beep(f,.09,'triangle',.06),i*60))};
+const sBuzz=()=>beep(140,.3,'sawtooth',.09);
+const sMilk=()=>beep(520,.15,'sine',.07);
+
+// ---------- state ----------
+let state='menu'; // menu | play | over
+let elf,cookies,orns,parts,popups,milk,eye,t0,elapsed,strikes,score,combo,maxCombo,invuln,shake,milkTimer,sneezeT,goldT,nearMissCd,rankShown;
+let keys={},pointer=null;
+const RANKS=[[0,'🍼 Cookie Rookie'],[5,'🍪 Snack Sneak'],[10,'🧝 Shelf Menace'],[18,'🎅 Santa\'s Problem'],[28,'👑 COOKIE ROYALTY']];
+function rankFor(s){let r=RANKS[0][1];for(const[n,t]of RANKS)if(s>=n)r=t;return r;}
+
+function reset(){
+  elf={x:W/2,y:H-90,vx:0,vy:0,r:20,squash:0,face:'sneak',moving:false};
+  cookies=[];orns=[];parts=[];popups=[];milk=null;
+  eye={phase:'closed',t:1.2,fake:false}; // closed -> warn -> open
+  t0=performance.now();elapsed=0;strikes=0;score=0;combo=0;maxCombo=0;invuln=0;shake=0;milkTimer=0;sneezeT=18+Math.random()*10;goldT=14;nearMissCd=0;
+  spawnCookie(false);
+}
+function popup(x,y,txt,col){popups.push({x,y,txt,col:col||'#ffe14d',t:0});}
+function burst(x,y,col,n){for(let i=0;i<(n||10);i++){const a=Math.random()*6.28,s=1+Math.random()*3;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,t:0,col,r:2+Math.random()*3});}}
+
+function spawnCookie(gold){
+  cookies.push({x:30+Math.random()*(W-60),y:90+Math.random()*(H-220),r:gold?17:14,gold:!!gold,t:Math.random()*6,legs:0});
+}
+function spawnOrn(){
+  const dir=Math.random()<.5?1:-1;
+  orns.push({x:dir>0?-30:W+30,y:120+Math.random()*(H-260),vx:dir*(1.2+Math.random()*1.2+elapsed/40),r:16,t:0});
+}
+
+// ---------- eye / watcher logic ----------
+function eyeStep(dt){
+  if(milkTimer>0){milkTimer-=dt;eye.phase='closed';eye.t=Math.max(eye.t,.4);return;}
+  eye.t-=dt;
+  const speedUp=Math.min(.45,elapsed/120);
+  if(eye.t<=0){
+    if(eye.phase==='closed'){eye.phase='warn';eye.t=.5;eye.fake=elapsed>12&&Math.random()<.35;}
+    else if(eye.phase==='warn'){
+      if(eye.fake){eye.phase='closed';eye.t=.9;popup(W/2,86,'FAKE! 😜','#9be7ff');}
+      else{eye.phase='open';eye.t=Math.max(.65,1.25-speedUp-Math.random()*.3);
+        // near-miss: stopped just in time
+        if(!elf.moving&&nearMissCd<=0){popup(elf.x,elf.y-34,'SO CLOSE!','#4dff88');nearMissCd=4;burst(elf.x,elf.y-10,'#4dff88',5);}
+      }
+    }
+    else{eye.phase='closed';eye.t=Math.max(.9,(2.4-speedUp*2)-Math.random()*1.1);}
+  }
+}
+function caught(why){
+  if(invuln>0)return;
+  strikes++;combo=0;invuln=1.6;shake=10;sBuzz();
+  elf.face='panic';popup(elf.x,elf.y-40,why,'#ff5d7a');burst(elf.x,elf.y,'#ff5d7a',16);
+  $('lives').textContent='❤️'.repeat(3-strikes)+'🖤'.repeat(strikes);
+  if(strikes>=3)gameOver();
+}
+
+// ---------- update ----------
+function step(dt){
+  elapsed=(performance.now()-t0)/1000;
+  if(invuln>0)invuln-=dt; if(nearMissCd>0)nearMissCd-=dt; if(shake>0)shake-=dt*30;
+  eyeStep(dt);
+  // input -> velocity
+  let ax=0,ay=0;
+  if(keys['arrowleft']||keys['a'])ax-=1; if(keys['arrowright']||keys['d'])ax+=1;
+  if(keys['arrowup']||keys['w'])ay-=1; if(keys['arrowdown']||keys['s'])ay+=1;
+  if(pointer){const dx=pointer.x-elf.x,dy=pointer.y-elf.y,d=Math.hypot(dx,dy);if(d>8){ax=dx/d;ay=dy/d;}}
+  const sp=3.4;
+  elf.vx=ax*sp; elf.vy=ay*sp;
+  elf.moving=Math.abs(elf.vx)+Math.abs(elf.vy)>0;
+  elf.x=Math.max(elf.r,Math.min(W-elf.r,elf.x+elf.vx));
+  elf.y=Math.max(110,Math.min(H-elf.r,elf.y+elf.vy));
+  elf.squash=elf.moving?Math.sin(performance.now()/60)*.12:0;
+  if(elf.face!=='panic'||invuln<1.2)elf.face=eye.phase==='open'?'frozen':(elf.moving?'sneak':'idle');
+  // caught moving while watched
+  if(eye.phase==='open'&&elf.moving)caught('CAUGHT! 👀');
+  // sneeze fake-out event
+  sneezeT-=dt;
+  if(sneezeT<=0){sneezeT=20+Math.random()*12;shake=14;popup(W/2,H/2,'ACHOO! 🤧','#9be7ff');elf.x+= (Math.random()<.5?-1:1)*36;burst(W/2,60,'#ffffff',14);}
+  // cookies
+  if(cookies.length<3&&Math.random()<.02)spawnCookie(false);
+  goldT-=dt; if(goldT<=0){goldT=18+Math.random()*10;spawnCookie(true);}
+  for(const ck of cookies){ck.t+=dt;
+    if(elapsed>25){ // cookies grow legs and flee
+      const dx=ck.x-elf.x,dy=ck.y-elf.y,d=Math.hypot(dx,dy)||1;
+      ck.x+=dx/d*.8; ck.y+=dy/d*.8; ck.legs=Math.sin(performance.now()/80)*4;
+      ck.x=Math.max(16,Math.min(W-16,ck.x)); ck.y=Math.max(110,Math.min(H-16,ck.y));
+    }
+    if(Math.hypot(ck.x-elf.x,ck.y-elf.y)<ck.r+elf.r){
+      ck.dead=true;
+      if(ck.gold){score+=5;combo+=2;sGold();popup(ck.x,ck.y,'GOLDEN! +5','#ffe14d');burst(ck.x,ck.y,'#ffe14d',18);}
+      else{score++;combo++;sPop();popup(ck.x,ck.y,'+1 🍪','#fff');burst(ck.x,ck.y,'#ffb35c',8);}
+      maxCombo=Math.max(maxCombo,combo);
+      if(combo>0&&combo%5===0)popup(elf.x,elf.y-44,'COMBO x'+combo+'!','#ffe14d');
+      spawnCookie(false);
+    }
+  }
+  cookies=cookies.filter(c=>!c.dead);
+  // milk powerup
+  if(!milk&&Math.random()<.0025)milk={x:30+Math.random()*(W-60),y:120+Math.random()*(H-240),t:0};
+  if(milk){milk.t+=dt;
+    if(Math.hypot(milk.x-elf.x,milk.y-elf.y)<20+elf.r){milk=null;milkTimer=3;sMilk();popup(elf.x,elf.y-44,'MILK BREAK! 🥛','#9be7ff');}
+    else if(milk.t>8)milk=null;
+  }
+  // ornaments (angry hazards)
+  if(elapsed>8&&Math.random()<.008+elapsed/9000)spawnOrn();
+  for(const o of orns){o.x+=o.vx;o.t+=dt;
+    if(Math.hypot(o.x-elf.x,o.y-elf.y)<o.r+elf.r-4){o.dead=true;caught('ORNAMENTED! 😡');}
+  }
+  orns=orns.filter(o=>!o.dead&&o.x>-50&&o.x<W+50);
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.t+=dt;}
+  parts=parts.filter(p=>p.t<.7);
+  for(const p of popups){p.y-=0.7;p.t+=dt;}
+  popups=popups.filter(p=>p.t<1);
+  $('score').textContent=score;
+  $('combo').textContent=combo>=2?'🔥 x'+combo:'';
+  $('rank').textContent=rankFor(score)+(unlocked?' · 👑 gold hat unlocked':'');
+}
+
+function gameOver(){
+  state='over';
+  if(score>best){best=score;localStorage.setItem('elf_best',best);$('best').textContent=best;}
+  if(best>=20&&!unlocked){unlocked=true;localStorage.setItem('elf_goldhat','1');}
+}
+
+// ---------- drawing ----------
+function drawElf(){
+  const{x,y}=elf;ctx.save();ctx.translate(x,y);
+  const sq=elf.squash;ctx.scale(1+sq,1-sq);
+  if(invuln>0&&Math.floor(performance.now()/90)%2===0)ctx.globalAlpha=.4;
+  // body
+  ctx.fillStyle='#2ecc71';ctx.beginPath();ctx.ellipse(0,4,15,17,0,0,6.29);ctx.fill();
+  ctx.fillStyle='#ff5d7a';ctx.fillRect(-15,8,30,5);
+  // head
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(0,-14,12,0,6.29);ctx.fill();
+  // ears
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.moveTo(-12,-16);ctx.lineTo(-19,-20);ctx.lineTo(-11,-9);ctx.fill();
+  ctx.beginPath();ctx.moveTo(12,-16);ctx.lineTo(19,-20);ctx.lineTo(11,-9);ctx.fill();
+  // hat
+  ctx.fillStyle=unlocked?'#ffd700':'#e63946';
+  ctx.beginPath();ctx.moveTo(-12,-22);ctx.quadraticCurveTo(0,-40,14,-30);ctx.quadraticCurveTo(4,-24,10,-20);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(14,-30,4,0,6.29);ctx.fill();
+  ctx.fillRect(-13,-24,26,4);
+  // face
+  ctx.fillStyle='#222';ctx.font='11px serif';ctx.textAlign='center';
+  const face=elf.face==='panic'?'😱':elf.face==='frozen'?'🗿':elf.face==='sneak'?'😏':'🙂';
+  ctx.fillText(face,0,-10);
+  ctx.restore();
+}
+function drawSantaEye(){
+  // Santa face watcher at top
+  ctx.save();ctx.translate(W/2,52);
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(0,0,38,0,6.29);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,26,30,16,0,0,6.29);ctx.fill(); // beard
+  ctx.fillStyle='#e63946';ctx.beginPath();ctx.arc(0,-30,20,0,Math.PI,true);ctx.fill();ctx.fillRect(-22,-32,44,6);
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,-33,6,0,6.29);ctx.fill();
+  // eye
+  const open=eye.phase==='open',warn=eye.phase==='warn';
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,-8,17,open?11:(warn?5:2),0,0,6.29);ctx.fill();
+  if(open){ctx.fillStyle='#222';ctx.beginPath();ctx.arc(0,-8,5.5,0,6.29);ctx.fill();
+    ctx.strokeStyle='#ff5d7a';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,-8,17,11,0,0,6.29);ctx.stroke();}
+  if(warn){ctx.fillStyle='#222';ctx.fillRect(-8,-11,16,2); // twitch line
+    ctx.font='bold 13px sans-serif';ctx.fillStyle='#ffe14d';ctx.textAlign='center';ctx.fillText('!',26,-16);}
+  if(milkTimer>0){ctx.font='16px serif';ctx.textAlign='center';ctx.fillText('💤',30,-24);}
+  ctx.restore();
+  if(open){ctx.fillStyle='rgba(255,40,80,.07)';ctx.fillRect(0,100,W,H-100);}
+}
+function draw(){
+  ctx.save();
+  if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  // room bg
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1b1450');g.addColorStop(1,'#0d2b1d');ctx.fillStyle=g;ctx.fillRect(-20,-20,W+40,H+40);
+  // tree (background object, swaying lights)
+  ctx.save();ctx.translate(352,470);const sway=Math.sin(performance.now()/900)*3;ctx.rotate(sway*.01);
+  ctx.fillStyle='#14532d';for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-44+i*6,30-i*38);ctx.lineTo(0,-24-i*38);ctx.lineTo(44-i*6,30-i*38);ctx.fill();}
+  for(let i=0;i<7;i++){const lx=Math.sin(i*2.4)*26,ly=18-i*13;ctx.fillStyle=['#ff5d7a','#ffe14d','#4dc9ff'][i%3];ctx.globalAlpha=.6+.4*Math.sin(performance.now()/300+i);ctx.beginPath();ctx.arc(lx,ly,3.4,0,6.29);ctx.fill();}
+  ctx.globalAlpha=1;ctx.restore();
+  // stockings swaying (background)
+  for(let i=0;i<3;i++){ctx.save();ctx.translate(50+i*46,128);ctx.rotate(Math.sin(performance.now()/700+i)*.14);
+    ctx.fillStyle=['#e63946','#4dff88','#ffe14d'][i];ctx.fillRect(-7,0,14,22);ctx.fillRect(-7,16,20,9);ctx.restore();}
+  // snow
+  ctx.fillStyle='rgba(255,255,255,.7)';
+  for(let i=0;i<26;i++){const sx=(i*67+performance.now()*.02*(1+i%3))%W,sy=(i*97+performance.now()*.05*(1+i%2))%H;ctx.beginPath();ctx.arc(sx,sy,1.8,0,6.29);ctx.fill();}
+  drawSantaEye();
+  // cookies (ONLY glowing collectibles)
+  for(const ck of cookies){
+    const pulse=1+.12*Math.sin(performance.now()/200+ck.t*3);
+    ctx.save();ctx.translate(ck.x,ck.y);ctx.scale(pulse,pulse);
+    ctx.shadowColor=ck.gold?'#ffd700':'#ffb35c';ctx.shadowBlur=18;
+    ctx.fillStyle=ck.gold?'#ffd700':'#d98a3d';ctx.beginPath();ctx.arc(0,0,ck.r,0,6.29);ctx.fill();
+    ctx.shadowBlur=0;ctx.fillStyle='#5b3413';
+    [[-5,-3],[4,-6],[0,5],[6,3],[-6,6]].forEach(p=>{ctx.beginPath();ctx.arc(p[0],p[1],2.2,0,6.29);ctx.fill();});
+    if(ck.legs){ctx.strokeStyle='#5b3413';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-5,ck.r-2);ctx.lineTo(-5+ck.legs,ck.r+5);ctx.moveTo(5,ck.r-2);ctx.lineTo(5-ck.legs,ck.r+5);ctx.stroke();}
+    if(elapsed>25&&!ck.gold){ctx.font='10px serif';ctx.textAlign='center';ctx.fillText('😨',0,-ck.r-3);}
+    ctx.restore();
+  }
+  // milk (glowing collectible, distinct shape)
+  if(milk){ctx.save();ctx.translate(milk.x,milk.y);ctx.shadowColor='#4dc9ff';ctx.shadowBlur=16;
+    ctx.fillStyle='#eaf7ff';ctx.fillRect(-8,-11,16,23);ctx.fillStyle='#4dc9ff';ctx.fillRect(-8,-11,16,7);
+    ctx.shadowBlur=0;ctx.font='10px serif';ctx.textAlign='center';ctx.fillText('🥛',0,4);ctx.restore();}
+  // ornaments (angry hazards, red)
+  for(const o of orns){ctx.save();ctx.translate(o.x,o.y);ctx.rotate(Math.sin(o.t*4)*.2);
+    ctx.fillStyle='#c1121f';ctx.beginPath();ctx.arc(0,0,o.r,0,6.29);ctx.fill();
+    ctx.fillStyle='#ffd700';ctx.fillRect(-3,-o.r-4,6,5);
+    ctx.font='12px serif';ctx.textAlign='center';ctx.fillText('😡',0,4);ctx.restore();}
+  if(state!=='menu')drawElf();
+  for(const p of parts){ctx.globalAlpha=1-p.t/.7;ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.29);ctx.fill();}
+  ctx.globalAlpha=1;
+  ctx.font='bold 17px sans-serif';ctx.textAlign='center';
+  for(const p of popups){ctx.globalAlpha=1-p.t;ctx.fillStyle=p.col;ctx.fillText(p.txt,p.x,p.y);}
+  ctx.globalAlpha=1;
+  ctx.restore();
+
+  if(state==='menu'){
+    ctx.fillStyle='rgba(5,3,20,.72)';ctx.fillRect(0,0,W,H);
+    ctx.font='64px serif';ctx.textAlign='center';ctx.fillText('🧝',W/2,240);
+    ctx.fillStyle='#4dff88';ctx.font='bold 25px sans-serif';ctx.fillText('THE ELF IS WATCHING!',W/2,300);
+    ctx.fillStyle='#fff';ctx.font='16px sans-serif';
+    ctx.fillText('🍪 glowing = steal it',W/2,340);
+    ctx.fillText('👀 eye open = FREEZE',W/2,368);
+    ctx.fillText('😡 red ornament = run',W/2,396);
+    ctx.fillStyle='#ffe14d';ctx.font='bold 19px sans-serif';ctx.fillText('TAP TO START',W/2,452);
+  }
+  if(state==='over'){
+    ctx.fillStyle='rgba(5,3,20,.78)';ctx.fillRect(0,0,W,H);
+    ctx.font='58px serif';ctx.textAlign='center';
+    ctx.fillText('🎄',W/2,215);
+    // elf hanging as ornament = the funny fail
+    ctx.font='34px serif';ctx.fillText('🧝',W/2,262);
+    ctx.fillStyle='#ff5d7a';ctx.font='bold 22px sans-serif';ctx.fillText('YOU ARE AN ORNAMENT NOW.',W/2,312);
+    ctx.fillStyle='#fff';ctx.font='17px sans-serif';
+    ctx.fillText('🍪 '+score+' cookies · best combo x'+maxCombo,W/2,348);
+    ctx.fillText(rankFor(score),W/2,376);
+    ctx.fillStyle='#ffe14d';ctx.font='bold 15px sans-serif';ctx.fillText('🏆 best: '+best,W/2,404);
+  }
+}
+
+// ---------- loop / input ----------
+let last=performance.now();
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;
+  if(state==='play')step(dt);
+  draw();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+
+function startGame(){
+  if(state==='play')return;
+  reset();state='play';
+  $('lives').textContent='❤️❤️❤️';$('score').textContent='0';$('combo').textContent='';
+}
+function canvasPos(e){const r=cv.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return{x:(t.clientX-r.left)*(W/r.width),y:(t.clientY-r.top)*(H/r.height)};}
+cv.addEventListener('pointerdown',e=>{if(state!=='play'){startGame();return;}pointer=canvasPos(e);});
+cv.addEventListener('pointermove',e=>{if(pointer)pointer=canvasPos(e);});
+window.addEventListener('pointerup',()=>pointer=null);
+window.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(state!=='play'&&(e.key===' '||e.key==='Enter'))startGame();if(e.key===' ')e.preventDefault();});
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+// share / copy result + restart buttons (DOM, game-over only actions)
+const btnRow=document.createElement('div');
+const bRestart=document.createElement('button');bRestart.textContent='▶ ONE MORE TRY';
+bRestart.onclick=()=>{startGame();};
+const bCopy=document.createElement('button');bCopy.textContent='📋 COPY RESULT';bCopy.style.background='#2b6cb0';
+bCopy.onclick=()=>{const txt='🧝 I stole '+score+' cookies before Santa turned me into an ornament. '+rankFor(score)+' — play: https://tuannx.github.io/daily-mini-games/games/the-elf-is-watching.html';
+  if(navigator.clipboard)navigator.clipboard.writeText(txt);bCopy.textContent='✅ COPIED!';setTimeout(()=>bCopy.textContent='📋 COPY RESULT',1500);};
+btnRow.appendChild(bRestart);btnRow.appendChild(bCopy);document.body.insertBefore(btnRow,document.querySelector('a'));
+</script>
+</body>
+</html>

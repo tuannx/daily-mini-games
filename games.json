@@ -600,5 +600,14 @@
   "mechanic": "Grow-and-swallow vacuum arena (snacks flee, reverse-blow fake-out, cat paw boss)",
   "tagline": "Eat the glow. At 12s the snacks grow legs and RUN — and at 25s your vacuum starts BLOWING.",
   "title": "SWALLOW EVERYTHING!"
+ },
+ {
+  "date": "2026-12-07",
+  "day": 68,
+  "emoji": "🧝",
+  "file": "games/the-elf-is-watching.html",
+  "mechanic": "Freeze-when-watched cookie stealth (eye fake-outs, fleeing cookies, sneeze slide)",
+  "tagline": "Steal the cookies. Freeze when Santa looks. At 25s the cookies grow legs.",
+  "title": "THE ELF IS WATCHING!"
  }
 ]
