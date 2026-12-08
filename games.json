@@ -609,5 +609,14 @@
   "mechanic": "Freeze-when-watched cookie stealth (eye fake-outs, fleeing cookies, sneeze slide)",
   "tagline": "Steal the cookies. Freeze when Santa looks. At 25s the cookies grow legs.",
   "title": "THE ELF IS WATCHING!"
+ },
+ {
+  "date": "2026-12-08",
+  "day": 69,
+  "emoji": "🍪",
+  "file": "games/catch-me-im-gingerbread.html",
+  "mechanic": "Evasive falling-cookie milk-dunk catcher (dodging gingerbread, slippery glass)",
+  "tagline": "Dunk the runaway gingerbread. He dodges at 12s — and the milk gets slippery.",
+  "title": "CATCH ME, I'M GINGERBREAD!"
  }
 ]
