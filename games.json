@@ -618,5 +618,14 @@
   "mechanic": "Evasive falling-cookie milk-dunk catcher (dodging gingerbread, slippery glass)",
   "tagline": "Dunk the runaway gingerbread. He dodges at 12s — and the milk gets slippery.",
   "title": "CATCH ME, I'M GINGERBREAD!"
+ },
+ {
+  "date": "2026-12-09",
+  "day": 70,
+  "emoji": "🔴",
+  "file": "games/rudolphs-nose-is-lying.html",
+  "mechanic": "Fog-steer nose-light dodger (nose lies at 12s, fake stars, nose dies at 40s)",
+  "tagline": "Your nose is the only light. At 12s it starts lying. System reindeer?",
+  "title": "RUDOLPH'S NOSE IS LYING!"
  }
 ]

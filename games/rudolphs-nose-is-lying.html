@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RUDOLPH'S NOSE IS LYING!</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070b1e;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;overflow:hidden}
+h1{font-size:clamp(18px,4.5vw,28px);color:#ff4757;text-shadow:0 0 14px #ff4757;margin:8px 0 2px;text-align:center}
+#hook{color:#ffd32a;font-size:clamp(12px,3vw,16px);margin-bottom:6px}
+#hud{display:flex;gap:14px;font-size:15px;font-weight:700;margin-bottom:6px;flex-wrap:wrap;justify-content:center}
+#hud span{color:#7bed9f}
+canvas{background:#0a1030;border:2px solid #ff4757;border-radius:12px;max-width:96vw;touch-action:none}
+.btn{background:#ff4757;color:#fff;border:0;padding:10px 22px;border-radius:999px;font-size:16px;font-weight:800;cursor:pointer;margin:6px}
+.btn.alt{background:#2f3542}
+#overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72);z-index:5}
+#card{background:#141b3d;border:2px solid #ff4757;border-radius:16px;padding:22px;text-align:center;max-width:88vw}
+#card h2{color:#ff4757;margin-bottom:8px}#rank{color:#ffd32a;font-weight:800;margin:6px 0}
+</style></head><body>
+<h1>🔴 RUDOLPH'S NOSE IS LYING!</h1>
+<div id="hook">Your nose is the only light. It lies.</div>
+<div id="hud"><div>⭐ <span id="score">0</span></div><div>❤️ <span id="lives">3</span></div><div>🔥 <span id="combo">x1</span></div><div>⏱ <span id="time">0</span>s</div><div>🏆 <span id="best">0</span></div></div>
+<canvas id="c" width="420" height="560"></canvas>
+<div><button class="btn" id="startBtn">▶ START</button><button class="btn alt" id="pauseBtn">⏸</button></div>
+<div id="overlay"><div id="card"><h2 id="overTitle">NOSE DOWN!</h2><p id="overLine"></p><div id="rank"></div><p id="finalScore"></p>
+<button class="btn" id="againBtn">↻ ONE MORE</button><button class="btn alt" id="copyBtn">📋 COPY RESULT</button></div></div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=420,H=560;let S={run:false,pause:false,t:0,score:0,lives:3,combo:1,ct:0,shake:0,flash:0};
+let P={x:90,y:280,vx:0,vy:0,blink:0};
+let stars=[],haz=[],bells=[],clouds=[],snow=[],parts=[],popups=[],keys={},ptr=null;
+let best=+(localStorage.getItem('rudolph_best')||0);document.getElementById('best').textContent=best;
+const overLines=["The fog filed a complaint.","System reindeer? SYSTEM REINDEER.","Your nose has been demoted.","Santa is using Google Maps now.","One foggy night. That was it."];
+const ranks=[[0,"Bench Reindeer"],[8,"Fog Intern"],[18,"Nose Cadet"],[30,"Lead Reindeer"],[45,"NOT a System Reindeer"]];
+function rankFor(s){let r=ranks[0][1];for(const[a,b]of ranks)if(s>=a)r=b;return r}
+function beep(f,d,type){try{const a=beep.ctx||(beep.ctx=new(window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.type=type||'square';o.frequency.value=f;g.gain.setValueAtTime(.12,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+(d||.08));o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+(d||.08))}catch(e){}}
+function noseRadius(){let base=150-Math.min(70,S.t*1.1);if(S.t>25)base-=25;if(S.t>40&&S.t<42)return 34;if(S.t>=42&&S.t<42.6)return 260;return base+Math.sin(performance.now()/180)*10}
+function liesActive(){return S.t>=12}
+function spawnStar(){const fake=liesActive()&&Math.random()<.38;stars.push({x:W+30,y:30+Math.random()*(H-60),r:13,fake,trans:fake?.6:0,vx:-(2.2+S.t*.04)})}
+function spawnHaz(){haz.push({x:W+40,y:Math.random()<.5?20+Math.random()*120:H-140+Math.random()*110,w:44,h:64,face:0})}
+function reset(){S={run:true,pause:false,t:0,score:0,lives:3,combo:1,ct:0,shake:0,flash:0};P={x:90,y:280,vx:0,vy:0,blink:0};stars=[];haz=[];bells=[];parts=[];popups=[];document.getElementById('overlay').style.display='none';loop.last=performance.now();requestAnimationFrame(loop)}
+function popup(x,y,txt,col){popups.push({x,y,txt,col:col||'#ffd32a',life:1})}
+function burst(x,y,col,n){for(let i=0;i<(n||10);i++)parts.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:1,col})}
+function gameOver(){S.run=false;if(S.score>best){best=S.score;localStorage.setItem('rudolph_best',best)}document.getElementById('best').textContent=best;
+ document.getElementById('overLine').textContent=overLines[Math.floor(Math.random()*overLines.length)];
+ document.getElementById('rank').textContent='Rank: '+rankFor(S.score);
+ document.getElementById('finalScore').textContent='⭐ '+S.score+' · survived '+Math.floor(S.t)+'s';
+ document.getElementById('overlay').style.display='flex';beep(140,.35,'sawtooth')}
+let spawnT=0,hazT=0,bellT=0;
+function loop(now){if(!S.run)return;requestAnimationFrame(loop);let dt=Math.min(.033,((now-(loop.last||now))/1000));loop.last=now;if(S.pause)return;S.t+=dt;
+ // input
+ let ax=0,ay=0;if(keys.ArrowLeft||keys.a)ax=-1;if(keys.ArrowRight||keys.d)ax=1;if(keys.ArrowUp||keys.w)ay=-1;if(keys.ArrowDown||keys.s)ay=1;
+ if(ptr){ax+=(ptr.x-P.x)*.02;ay+=(ptr.y-P.y)*.02}
+ P.vx+=ax*.9;P.vy+=ay*.9;P.vx*=.86;P.vy*=.86;P.x+=P.vx;P.y+=P.vy;P.x=Math.max(24,Math.min(W-24,P.x));P.y=Math.max(24,Math.min(H-24,P.y));P.blink+=dt;
+ spawnT-=dt;if(spawnT<=0){spawnStar();spawnT=Math.max(.45,1.05-S.t*.012)}hazT-=dt;if(hazT<=0){spawnHaz();hazT=Math.max(.8,1.5-S.t*.015)}bellT-=dt;if(bellT<=0){bells.push({x:W+30,y:40+Math.random()*(H-80),vx:-2.6});bellT=13+Math.random()*8}
+ if(clouds.length<7&&Math.random()<.05)clouds.push({x:W+60,y:Math.random()*H,r:40+Math.random()*50,vx:-.6-Math.random()});
+ if(snow.length<40&&Math.random()<.3)snow.push({x:Math.random()*W,y:-6,vy:.6+Math.random(),vx:-.3});
+ // stars
+ for(const s of stars){s.x+=s.vx;if(s.trans>0)s.trans-=dt;
+  const d=Math.hypot(s.x-P.x,s.y-P.y);
+  if(d<30){if(s.fake&&s.trans<=0){S.lives--;S.combo=1;S.shake=10;popup(s.x,s.y,'FAKE!','#ff6b81');beep(110,.2,'sawtooth');burst(s.x,s.y,'#a55eea',12);if(S.lives<=0)return gameOver()}
+   else if(!s.fake){S.score+=S.combo;S.ct=0;popup(s.x,s.y,'+'+S.combo);beep(660+S.combo*40,.07);burst(s.x,s.y,'#ffd32a',8)}
+   else{S.score+=S.combo;popup(s.x,s.y,'+'+S.combo)}s.x=-999}
+  else if(d<52&&!s.fake){popup(s.x,s.y-18,'SO CLOSE!','#7bed9f');s.near=true}}
+ stars=stars.filter(s=>s.x>-40);
+ S.ct+=dt;if(S.ct>2.2){S.combo=Math.min(8,S.combo+1);S.ct=0}
+ for(const hz of haz){hz.x-=2.4+S.t*.03;const d=Math.abs(hz.x+22-P.x)<34&&Math.abs(hz.y+32-P.y)<44;
+  if(d&&!hz.hit){hz.hit=1;S.lives--;S.combo=1;S.shake=12;S.flash=.25;popup(P.x,P.y-30,'OUCH!','#ff6b81');beep(90,.25,'sawtooth');burst(P.x,P.y,'#ff4757',14);if(S.lives<=0)return gameOver()}}
+ haz=haz.filter(h=>h.x>-70);
+ for(const b of bells){b.x+=b.vx;if(Math.hypot(b.x-P.x,b.y-P.y)<30){S.score+=5;popup(b.x,b.y,'GOLD +5');beep(990,.15,'sine');burst(b.x,b.y,'#ffd32a',16);b.x=-999}}
+ bells=bells.filter(b=>b.x>-40);
+ clouds.forEach(c=>c.x+=c.vx);clouds=clouds.filter(c=>c.x>-120);
+ snow.forEach(s=>{s.y+=s.vy;s.x+=s.vx});snow=snow.filter(s=>s.y<H+8);
+ parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life-=.03});parts=parts.filter(p=>p.life>0);
+ popups.forEach(p=>{p.y-=1;p.life-=.02});popups=popups.filter(p=>p.life>0);
+ if(S.shake>0)S.shake*=.85;if(S.flash>0)S.flash-=dt;
+ document.getElementById('score').textContent=S.score;document.getElementById('lives').textContent=S.lives;
+ document.getElementById('combo').textContent='x'+S.combo;document.getElementById('time').textContent=Math.floor(S.t);
+ draw()}
+function face(x,y,r,mood){ctx.fillStyle='#ffeaa7';ctx.beginPath();ctx.arc(x-4,y-3,2.2,0,7);ctx.arc(x+4,y-3,2.2,0,7);ctx.fill();ctx.strokeStyle='#ffeaa7';ctx.lineWidth=2;ctx.beginPath();
+ if(mood==='angry'){ctx.moveTo(x-5,y+6);ctx.lineTo(x+5,y+6)}else if(mood==='wow'){ctx.arc(x,y+5,3,0,7)}else{ctx.arc(x,y+2,5,.2,Math.PI-.2)}ctx.stroke()}
+function draw(){ctx.save();ctx.clearRect(0,0,W,H);if(S.shake>1)ctx.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+ // bg sleigh silhouette
+ ctx.fillStyle='#1b2452';ctx.font='44px serif';ctx.globalAlpha=.5;ctx.fillText('🛷',W-((S.t*18)%(W+120))+40,70);ctx.globalAlpha=1;
+ snow.forEach(s=>{ctx.fillStyle='rgba(255,255,255,.7)';ctx.beginPath();ctx.arc(s.x,s.y,2,0,7);ctx.fill()});
+ clouds.forEach(c=>{ctx.fillStyle='rgba(120,130,190,.35)';ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,7);ctx.arc(c.x+30,c.y+8,c.r*.7,0,7);ctx.fill()});
+ // hazards chimneys
+ for(const hz of haz){ctx.fillStyle='#8d2b3a';ctx.fillRect(hz.x,hz.y,hz.w,hz.h);ctx.fillStyle='#5e1a26';ctx.fillRect(hz.x-4,hz.y-8,hz.w+8,12);face(hz.x+22,hz.y+30,10,'angry')}
+ // bells
+ for(const b of bells){ctx.save();ctx.shadowColor='#ffd32a';ctx.shadowBlur=18;ctx.font='26px serif';ctx.fillText('🔔',b.x-13,b.y+9);ctx.restore()}
+ // stars
+ for(const s of stars){ctx.save();if(s.fake&&s.trans>0){ctx.globalAlpha=.5+Math.sin(performance.now()/40)*.4}
+  if(s.fake&&s.trans<=0){ctx.shadowColor='#a55eea';ctx.shadowBlur=16;ctx.fillStyle='#a55eea';ctx.fillRect(s.x-11,s.y-11,22,22);face(s.x,s.y,10,'angry')}
+  else{ctx.shadowColor='#ffd32a';ctx.shadowBlur=18;ctx.fillStyle='#ffd32a';ctx.beginPath();for(let i=0;i<5;i++){const a=-Math.PI/2+i*2*Math.PI/5;ctx.lineTo(s.x+Math.cos(a)*14,s.y+Math.sin(a)*14);const a2=a+Math.PI/5;ctx.lineTo(s.x+Math.cos(a2)*6,s.y+Math.sin(a2)*6)}ctx.fill();face(s.x,s.y,8,'happy')}ctx.restore()}
+ // Rudolph
+ const bob=Math.sin(performance.now()/160)*3;ctx.save();ctx.translate(P.x,P.y+bob);
+ ctx.fillStyle='#a06a35';ctx.beginPath();ctx.ellipse(0,0,22,16,0,0,7);ctx.fill();
+ ctx.strokeStyle='#d9a05a';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-6,-12);ctx.lineTo(-14,-26);ctx.moveTo(6,-12);ctx.lineTo(14,-26);ctx.stroke();
+ const noseGlow=.7+Math.sin(performance.now()/120)*.3;ctx.shadowColor='#ff4757';ctx.shadowBlur=26*noseGlow;ctx.fillStyle='#ff4757';ctx.beginPath();ctx.arc(20,2,8+Math.sin(performance.now()/120)*1.5,0,7);ctx.fill();ctx.shadowBlur=0;
+ face(6,-2,10,P.blink%3<.15?'wow':'happy');ctx.restore();
+ parts.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.col;ctx.fillRect(p.x,p.y,4,4)});ctx.globalAlpha=1;
+ // fog darkness with nose light hole
+ const r=noseRadius();const g=ctx.createRadialGradient(P.x,P.y+bob,10,P.x,P.y+bob,r);g.addColorStop(0,'rgba(4,6,20,0)');g.addColorStop(.75,'rgba(4,6,20,.25)');g.addColorStop(1,'rgba(4,6,20,.93)');
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ if(liesActive()&&S.t<14){ctx.fillStyle='#ff6b81';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText('NOSE: LYING 👃💨',W/2,36);ctx.textAlign='left'}
+ if(S.t>40&&S.t<42){ctx.fillStyle='#fff';ctx.font='bold 18px system-ui';ctx.textAlign='center';ctx.fillText('NOSE DIED?!',W/2,36);ctx.textAlign='left'}
+ if(S.flash>0){ctx.fillStyle='rgba(255,71,87,'+S.flash+')';ctx.fillRect(0,0,W,H)}
+ popups.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.col;ctx.font='bold 15px system-ui';ctx.fillText(p.txt,p.x-16,p.y)});ctx.globalAlpha=1;ctx.restore()}
+draw();
+addEventListener('keydown',e=>{keys[e.key]=1;if(e.key===' '){e.preventDefault();if(!S.run)reset()}});
+addEventListener('keyup',e=>keys[e.key]=0);
+function setPtr(e){const r=cv.getBoundingClientRect();const t=e.touches?e.touches[0]:e;ptr={x:(t.clientX-r.left)*(W/r.width),y:(t.clientY-r.top)*(H/r.height)}}
+cv.addEventListener('pointerdown',e=>{setPtr(e);if(!S.run)reset()});cv.addEventListener('pointermove',setPtr);addEventListener('pointerup',()=>ptr=null);
+document.getElementById('startBtn').onclick=reset;document.getElementById('againBtn').onclick=reset;
+document.getElementById('pauseBtn').onclick=()=>{S.pause=!S.pause};
+document.getElementById('copyBtn').onclick=()=>{const txt='🔴 I scored '+S.score+' in RUDOLPH\'S NOSE IS LYING! Rank: '+rankFor(S.score)+' — my nose lied to me. https://tuannx.github.io/daily-mini-games/games/rudolphs-nose-is-lying.html';(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>document.getElementById('copyBtn').textContent='✅ COPIED!').catch(()=>prompt('Copy:',txt))};
+</script></body></html>
