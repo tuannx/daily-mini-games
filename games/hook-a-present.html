@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>HOOK-A-PRESENT! — Day 71</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
+h1{font-size:22px;color:#ffd93d;text-shadow:0 0 14px #ff9f1c;letter-spacing:1px}
+.hook{color:#7CFC98;font-size:13px;margin:4px 0 8px}
+#wrap{position:relative;width:min(94vw,420px)}
+canvas{width:100%;display:block;background:#0d1030;border:2px solid #ffd93d;border-radius:14px;touch-action:none}
+button{background:#ff3860;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:15px;cursor:pointer;margin-top:8px}
+#hud{display:flex;gap:14px;font-weight:700;margin:6px 0;font-size:15px}
+a{color:#7CFC98}
+</style></head><body>
+<h1>🪝 HOOK-A-PRESENT!</h1><div class="hook">Tap to drop the hook. Grab the glow!</div>
+<div id="hud"><span id="sc">⭐ 0</span><span id="tm">⏱ 60</span><span id="hp">❤️❤️❤️</span><span id="cb"></span></div>
+<div id="wrap"><canvas id="c" width="420" height="640"></canvas></div>
+<button id="btn">▶ START / RESTART</button>
+<p style="margin-top:8px;font-size:13px"><a href="../index.html">← All games</a></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const W=420,H=640,KEY='hook-a-present-best',SKIN='hook-a-present-gold';
+let S=null,last=0,AC=null;
+function beep(f,d=.07,type='square',v=.05){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();let o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function rank(s){return s>=500?'SANTA HIMSELF':s>=350?'HEAD ELF':s>=220?'REINDEER INTERN':s>=120?'COOKIE ROOKIE':'SACK SNACK'}
+function newGame(){S={t:0,time:60,score:0,combo:0,hearts:3,state:'play',ang:0,mode:'swing',len:60,grabbed:null,popups:[],parts:[],snow:[],shake:0,msg:'',overLine:'',legs:false,drunk:false,shook:0};
+for(let i=0;i<40;i++)S.snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:10+Math.random()*20});
+S.items=[];for(let i=0;i<5;i++)spawnPresent();for(let i=0;i<2;i++)spawnRobot();spawnTrick();
+}
+function spawnPresent(gold){let p={kind:gold?'gold':'gift',x:40+Math.random()*340,y:545+Math.random()*30,vx:(Math.random()<.5?-1:1)*(8+Math.random()*10),r:gold?20:22,ph:Math.random()*6,wob:0};S.items.push(p);return p}
+function spawnRobot(){S.items.push({kind:'bot',x:40+Math.random()*340,y:548,vx:(Math.random()<.5?-1:1)*26,r:20,ph:Math.random()*6})}
+function spawnTrick(){S.items.push({kind:'trick',x:40+Math.random()*340,y:550,vx:12,r:19,ph:Math.random()*6})}
+function popup(txt,px,py,col){S.popups.push({txt,x:px,y:py,t:0,col:col||'#ffd93d'})}
+function burst(px,py,col,n){for(let i=0;i<(n||12);i++)S.parts.push({x:px,y:py,vx:(Math.random()-.5)*220,vy:-Math.random()*220-40,t:0,col})}
+function drop(){if(!S||S.state!=='play'||S.mode!=='swing')return;S.mode='drop';beep(300,.06,'square')}
+function hitTest(hx,hy){let best=null,bd=1e9;for(let it of S.items){let d=Math.hypot(it.x-hx,it.y-hy);if(d<it.r+16&&d<bd){bd=d;best=it}}return best}
+function nearMiss(hx,hy){for(let it of S.items){if(it.kind!=='bot'&&it.kind!=='trick'){let d=Math.hypot(it.x-hx,it.y-hy);if(d<70)return true}}return false}
+function resolveGrab(it,hx,hy){S.items=S.items.filter(o=>o!==it);
+ if(it.kind==='gift'||it.kind==='gold'){let pts=it.kind==='gold'?100:25;S.combo++;let mult=1+Math.floor(S.combo/4);S.score+=pts*mult;popup(it.kind==='gold'?'JACKPOT!':'+'+(pts*mult),it.x,it.y-30,'#7CFC98');burst(it.x,it.y,'#ffd93d',16);beep(it.kind==='gold'?980:660,.09,'square');if(it.kind==='gift')spawnPresent();if(it.kind==='gold'&&Math.random()<.4)setTimeout(()=>S&&spawnPresent(true),3000)}
+ else if(it.kind==='bot'){S.hearts--;S.combo=0;popup('ROBOT BITE!',hx,hy-20,'#ff3860');burst(hx,hy,'#ff3860',18);S.shake=8;beep(120,.2,'sawtooth');spawnRobot()}
+ else{S.hearts--;S.combo=0;popup('SOCKS?!',hx,hy-20,'#c77dff');burst(hx,hy,'#c77dff',20);S.shake=8;beep(160,.18,'sawtooth');spawnTrick()}
+ if(S.hearts<=0)gameOver()}
+function gameOver(){S.state='over';let lines=['Hooked on failure. Literally.','The presents unionized. You lost.','Santa saw everything. EVERYTHING.','The robots send their regards.'];S.overLine=lines[Math.floor(Math.random()*lines.length)];let b=+localStorage.getItem(KEY)||0;if(S.score>b)localStorage.setItem(KEY,S.score);if(S.score>=300)localStorage.setItem(SKIN,'1');beep(90,.4,'sawtooth')}
+function step(dt){if(!S)return;let t=S.t+=dt;
+ for(let s of S.snow){s.y+=s.v*dt;if(s.y>H){s.y=-4;s.x=Math.random()*W}}
+ for(let p of S.parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt}
+ S.parts=S.parts.filter(p=>p.t<.7);for(let p of S.popups)p.t+=dt;S.popups=S.popups.filter(p=>p.t<.9);
+ if(S.state!=='play')return;S.time-=dt;if(S.time<=0){S.time=0;gameOver();return}
+ if(t>12&&!S.legs){S.legs=true;popup('THEY HAVE LEGS!',W/2,300,'#ffd93d')}
+ if(t>25&&!S.drunk){S.drunk=true;popup('HOOK IS DRUNK!',W/2,300,'#ff9f1c')}
+ if(t>40){S.shook+=dt;if(S.shook>6){S.shook=0;for(let it of S.items)it.x=30+Math.random()*360;popup('SACK SHAKE!',W/2,300,'#7CFC98')}}
+ let speed=S.drunk?2.6:1.7,wob=S.drunk?Math.sin(t*7)*.12:0;S.ang=Math.sin(t*speed)*1.0+wob;
+ for(let it of S.items){let sp=it.kind==='bot'?1:(S.legs?2.2:.7);it.x+=it.vx*sp*dt;it.wob+=dt*6;if(it.x<26){it.x=26;it.vx=Math.abs(it.vx)}if(it.x>W-26){it.x=W-26;it.vx=-Math.abs(it.vx)}}
+ let px=W/2,py=54,hx=px+Math.sin(S.ang)*S.len,hy=py+Math.cos(S.ang)*S.len;
+ if(S.mode==='drop'){S.len+=430*dt;let hit=hitTest(hx,hy);if(hit){S.grabbed=hit;S.mode='up';resolveGrabSoon(hit,hx,hy)}else if(hy>H-30||S.len>560){if(nearMiss(hx,hy)){popup('SO CLOSE!',hx,hy-24);S.score+=5}S.mode='up'}}
+ else if(S.mode==='up'){S.len-=430*dt;if(S.len<=60){S.len=60;S.mode='swing';if(S.grabbed){let g=S.grabbed;S.grabbed=null;resolveGrab(g,px,120)}}}
+ if(S.shake>0)S.shake-=dt*20;
+ document.getElementById('sc').textContent='⭐ '+S.score;document.getElementById('tm').textContent='⏱ '+Math.ceil(S.time);document.getElementById('hp').textContent='❤️'.repeat(Math.max(0,S.hearts));document.getElementById('cb').textContent=S.combo>=2?'🔥 x'+S.combo:''}
+let pendingGrab=null;function resolveGrabSoon(it,hx,hy){pendingGrab={it,hx,hy}}
+function face(cx,cy,r,expr){x.fillStyle='#fff';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.16,0,7);x.arc(cx+r*.35,cy-r*.2,r*.16,0,7);x.fill();x.fillStyle='#111';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.07,0,7);x.arc(cx+r*.35,cy-r*.2,r*.07,0,7);x.fill();x.strokeStyle='#111';x.lineWidth=2;x.beginPath();if(expr==='angry'){x.moveTo(cx-r*.4,cy+r*.35);x.lineTo(cx+r*.4,cy+r*.35);x.moveTo(cx-r*.55,cy-r*.5);x.lineTo(cx-r*.2,cy-r*.3);x.moveTo(cx+r*.55,cy-r*.5);x.lineTo(cx+r*.2,cy-r*.3)}else if(expr==='wow'){x.arc(cx,cy+r*.3,r*.22,0,7)}else{x.arc(cx,cy+r*.15,r*.35,0,Math.PI)}x.stroke()}
+function draw(){x.clearRect(0,0,W,H);if(!S){x.fillStyle='#fff';x.font='bold 22px system-ui';x.textAlign='center';x.fillText('TAP START!',W/2,H/2);return}
+ let shx=S.shake>0?(Math.random()-.5)*S.shake:0;x.save();x.translate(shx,0);
+ x.fillStyle='#151a4a';x.fillRect(0,470,W,170);
+ // elves background (object: peeking elves)
+ for(let i=0;i<3;i++){let ex=50+i*150+Math.sin(S.t*1.3+i)*6,ey=452+Math.sin(S.t*2+i)*3;x.fillStyle='#2ecc71';x.beginPath();x.arc(ex,ey,13,0,7);x.fill();x.fillStyle='#ffcf9e';x.beginPath();x.arc(ex,ey+2,9,0,7);x.fill();x.fillStyle='#e63946';x.beginPath();x.moveTo(ex-10,ey-6);x.lineTo(ex,ey-22);x.lineTo(ex+10,ey-6);x.fill()}
+ // sack floor
+ x.fillStyle='#8d0801';x.beginPath();x.ellipse(W/2,600,210,52,0,0,7);x.fill();x.fillStyle='#ba1826';x.beginPath();x.ellipse(W/2,592,200,44,0,0,7);x.fill();
+ // snow
+ x.fillStyle='#fff';for(let s of S.snow){x.beginPath();x.arc(s.x,s.y,s.s,0,7);x.fill()}
+ // items
+ for(let it of S.items){let sq=1+Math.sin(it.wob)*.06;x.save();x.translate(it.x,it.y);x.scale(sq,1/sq);
+  if(it.kind==='gift'||it.kind==='gold'){let col=it.kind==='gold'?'#ffd93d':'#e63946';x.shadowColor=col;x.shadowBlur=18;x.fillStyle=col;x.fillRect(-it.r,-it.r,it.r*2,it.r*1.7);x.shadowBlur=0;x.fillStyle='#fff';x.fillRect(-3,-it.r,6,it.r*1.7);x.fillRect(-it.r,-4,it.r*2,6);if(S.legs){x.strokeStyle='#333';x.lineWidth=3;let lp=Math.sin(it.wob*2)*6;x.beginPath();x.moveTo(-8,it.r*.7);x.lineTo(-8+lp,it.r*1.15);x.moveTo(8,it.r*.7);x.lineTo(8-lp,it.r*1.15);x.stroke()}face(0,-2,it.r,'happy')}
+  else if(it.kind==='bot'){x.fillStyle='#ff3860';x.fillRect(-it.r,-it.r,it.r*2,it.r*2);x.fillStyle='#ffd93d';x.fillRect(-4,-it.r-10,8,10);face(0,0,it.r,'angry')}
+  else{x.fillStyle='#7b2cbf';x.beginPath();x.arc(0,0,it.r,0,7);x.fill();face(0,0,it.r,'angry')}
+  x.restore()}
+ // hook + rope
+ let px=W/2,py=54,hx=px+Math.sin(S.ang)*S.len,hy=py+Math.cos(S.ang)*S.len;
+ x.fillStyle='#ffd93d';x.beginPath();x.arc(px,py,16,0,7);x.fill();face(px,py,16,'wow');
+ x.strokeStyle='#ddd';x.lineWidth=3;x.beginPath();x.moveTo(px,py);x.lineTo(hx,hy);x.stroke();
+ let goldSkin=localStorage.getItem(SKIN)==='1';x.strokeStyle=goldSkin?'#ffd93d':'#cfd8dc';x.lineWidth=5;x.beginPath();x.arc(hx,hy+8,11,.3,Math.PI*1.5);x.stroke();x.fillStyle='#111';x.beginPath();x.arc(hx,hy-4,3,0,7);x.fill();
+ if(S.grabbed){x.fillStyle='#e63946';x.fillRect(hx-14,hy+8,28,20)}
+ // particles = sock burst etc
+ for(let p of S.parts){x.globalAlpha=1-p.t/.7;x.fillStyle=p.col;x.fillRect(p.x-4,p.y-3,8,6);x.globalAlpha=1}
+ for(let p of S.popups){x.globalAlpha=1-p.t/.9;x.fillStyle=p.col;x.font='bold 19px system-ui';x.textAlign='center';x.fillText(p.txt,p.x,p.y-p.t*34);x.globalAlpha=1}
+ x.restore();
+ if(S.state==='over'){x.fillStyle='rgba(0,0,0,.78)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.textAlign='center';x.font='bold 26px system-ui';x.fillText('GAME OVER',W/2,250);x.font='17px system-ui';x.fillText(S.overLine,W/2,286);x.font='bold 21px system-ui';x.fillText('⭐ '+S.score+' — '+rank(S.score),W/2,326);x.font='15px system-ui';x.fillText('Best: '+(localStorage.getItem(KEY)||0),W/2,356);x.fillText('Tap START to retry',W/2,392)}}
+function loop(ts){let dt=Math.min(.033,(ts-last)/1000||0);last=ts;step(dt);draw();requestAnimationFrame(loop)}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();drop()});
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();drop()}});
+document.getElementById('btn').onclick=()=>{newGame();beep(520,.07)};
+let shareBtn=document.createElement('button');shareBtn.textContent='📋 COPY RESULT';shareBtn.onclick=()=>{if(!S)return;let txt='I scored '+S.score+' ('+rank(S.score)+') in HOOK-A-PRESENT! The gifts grew legs. Play: https://tuannx.github.io/daily-mini-games/games/hook-a-present.html';(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).catch(()=>{});shareBtn.textContent='COPIED!'};document.body.insertBefore(shareBtn,document.querySelector('p'));
+requestAnimationFrame(loop);
+</script></body></html>

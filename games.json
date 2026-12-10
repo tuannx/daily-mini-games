@@ -627,5 +627,14 @@
   "mechanic": "Fog-steer nose-light dodger (nose lies at 12s, fake stars, nose dies at 40s)",
   "tagline": "Your nose is the only light. At 12s it starts lying. System reindeer?",
   "title": "RUDOLPH'S NOSE IS LYING!"
+ },
+ {
+  "date": "2026-12-10",
+  "day": 71,
+  "emoji": "🪝",
+  "file": "games/hook-a-present.html",
+  "mechanic": "Pendulum hook gift-grabber (presents grow legs, drunk hook, sack shake)",
+  "tagline": "Tap to drop the hook. At 12s the gifts grow legs — and at 25s the hook gets drunk.",
+  "title": "HOOK-A-PRESENT!"
  }
 ]
