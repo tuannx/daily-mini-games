@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>THE CAT KNOCKED IT! — Day 72</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
+h1{font-size:22px;color:#ffd93d;text-shadow:0 0 14px #ff9f1c;letter-spacing:1px}
+.hook{color:#7CFC98;font-size:13px;margin:4px 0 8px}
+#wrap{position:relative;width:min(94vw,420px)}
+canvas{width:100%;display:block;background:#0d1030;border:2px solid #ffd93d;border-radius:14px;touch-action:none}
+button{background:#ff3860;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:15px;cursor:pointer;margin-top:8px}
+#hud{display:flex;gap:14px;font-weight:700;margin:6px 0;font-size:15px}
+a{color:#7CFC98}
+</style></head><body>
+<h1>🐱 THE CAT KNOCKED IT!</h1><div class="hook">Bounce the glow. Dodge the paws!</div>
+<div id="hud"><span id="sc">⭐ 0</span><span id="tm">⏱ 60</span><span id="hp">❤️❤️❤️</span><span id="cb"></span></div>
+<div id="wrap"><canvas id="c" width="420" height="640"></canvas></div>
+<button id="btn">▶ START / RESTART</button>
+<p style="margin-top:8px;font-size:13px"><a href="../index.html">← All games</a></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const W=420,H=640,KEY='the-cat-knocked-it-best',SKIN='the-cat-knocked-it-gold';
+const FLOOR=612,PADY=578;
+let S=null,last=0,AC=null,padTarget=W/2,keys={};
+function beep(f,d=.07,type='square',v=.05){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();let o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function rank(s){return s>=600?'TREE GUARDIAN':s>=420?'ORNAMENT WHISPERER':s>=260?'CUSHION PRO':s>=120?'PAW DODGER':'CAT FOOD'}
+function newGame(){S={t:0,time:60,score:0,combo:0,hearts:3,state:'play',padX:W/2,padSquash:0,items:[],popups:[],parts:[],snow:[],shake:0,spawnT:0,pawT:2.2,starT:9,shook:false,tangled:false,tangleT:0,catTop:false,overLine:'',revWarned:false};
+for(let i=0;i<40;i++)S.snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:10+Math.random()*22});
+padTarget=W/2;spawnOrn();setTimeout(()=>{if(S&&S.state==='play')spawnOrn()},700)}
+function spawnOrn(gold){let cols=['#ff3860','#22d3ee','#7CFC98','#c77dff','#ff9f1c'];S.items.push({kind:gold?'star':'orn',x:50+Math.random()*320,y:150,vx:(Math.random()-.5)*40,vy:20,r:gold?17:15,col:gold?'#ffd93d':cols[Math.floor(Math.random()*cols.length)],ph:Math.random()*6,spin:0,nearDone:false})}
+function spawnPaw(){S.items.push({kind:'paw',x:40+Math.random()*340,y:150,vx:(Math.random()-.5)*30,vy:30,r:17,col:'#ff2040',ph:Math.random()*6,spin:0,nearDone:false})}
+function popup(txt,px,py,col){S.popups.push({txt,x:px,y:py,t:0,col:col||'#ffd93d'})}
+function burst(px,py,col,n){for(let i=0;i<(n||12);i++)S.parts.push({x:px,y:py,vx:(Math.random()-.5)*260,vy:-Math.random()*240-30,t:0,col})}
+function loseHeart(px,py,txt,col){S.hearts--;S.combo=0;popup(txt,px,py,col);burst(px,py,col,18);S.shake=9;beep(110,.22,'sawtooth');if(S.hearts<=0)gameOver()}
+function gameOver(){if(S.state==='over')return;S.state='over';let lines=['The cat is the topper now.','Three ornaments. Zero survivors.','The tree saw everything. It judges.','Gravity + cat: undefeated duo.','You bounced. The floor won.'];S.overLine=S.time<=0&&S.hearts>0?'You survived the cat. Barely.':lines[Math.floor(Math.random()*lines.length)];let b=+localStorage.getItem(KEY)||0;if(S.score>b)localStorage.setItem(KEY,S.score);if(S.score>=420)localStorage.setItem(SKIN,'1');beep(90,.4,'sawtooth')}
+function step(dt){if(!S)return;let t=S.t+=dt;
+ for(let s of S.snow){s.y+=s.v*dt;if(s.y>H){s.y=-4;s.x=Math.random()*W}}
+ for(let p of S.parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=520*dt}
+ S.parts=S.parts.filter(p=>p.t<.7);for(let p of S.popups)p.t+=dt;S.popups=S.popups.filter(p=>p.t<.9);
+ if(S.padSquash>0)S.padSquash-=dt*5;
+ if(S.state!=='play')return;
+ S.time-=dt;if(S.time<=0){S.time=0;gameOver();return}
+ // escalation twists
+ if(t>12&&!S.shook){S.shook=true;S.shake=12;popup('TREE SHAKE!',W/2,300,'#ffd93d');spawnOrn();spawnOrn();spawnOrn();beep(200,.2,'sawtooth')}
+ if(t>25&&!S.tangled){S.tangled=true;S.tangleT=6;popup('LIGHTS TANGLED!',W/2,300,'#c77dff');beep(160,.25,'sawtooth')}
+ if(S.tangleT>0)S.tangleT-=dt;
+ if(t>40&&!S.catTop){S.catTop=true;popup('THE CAT IS UP!',W/2,300,'#ff3860');beep(880,.15,'square')}
+ // pad movement (pointer target or keys), reversed while tangled
+ let dir=0;if(keys.left)dir-=1;if(keys.right)dir+=1;
+ let rev=S.tangleT>0?-1:1;
+ if(dir!==0){S.padX+=dir*rev*430*dt}else{let tx=padTarget;if(rev<0)tx=W-tx;let d=tx-S.padX;S.padX+=Math.max(-560*dt,Math.min(560*dt,d))}
+ S.padX=Math.max(52,Math.min(W-52,S.padX));
+ // spawns
+ S.spawnT-=dt;let rate=S.catTop?.55:(S.shook?.8:1.15);
+ if(S.spawnT<=0){S.spawnT=rate*(0.7+Math.random()*.6);spawnOrn()}
+ S.pawT-=dt;if(S.pawT<=0){S.pawT=(S.catTop?1.6:2.6)*(0.7+Math.random()*.6);spawnPaw()}
+ S.starT-=dt;if(S.starT<=0){S.starT=11+Math.random()*7;spawnOrn(true)}
+ // physics
+ let padW=104,padTop=PADY-12;
+ for(let it of S.items){it.ph+=dt*5;it.spin+=dt*3;it.vy+=620*dt;it.x+=it.vx*dt;it.y+=it.vy*dt;
+  if(it.x<it.r){it.x=it.r;it.vx=Math.abs(it.vx)}if(it.x>W-it.r){it.x=W-it.r;it.vx=-Math.abs(it.vx)}
+  // near-miss: paw passes just beside pad
+  if(it.kind==='paw'&&!it.nearDone&&it.y>padTop-6&&Math.abs(it.x-S.padX)>padW/2+2&&Math.abs(it.x-S.padX)<padW/2+30){it.nearDone=true;S.score+=5;popup('SO CLOSE!',it.x,padTop-26,'#7CFC98');beep(740,.05,'square')}
+  // pad bounce
+  if(it.vy>0&&it.y+it.r>=padTop&&it.y+it.r<=padTop+26&&Math.abs(it.x-S.padX)<=padW/2+it.r*.4){
+   if(it.kind==='paw'){it.dead=true;loseHeart(it.x,padTop-10,'SWIPED!','#ff3860')}
+   else{it.y=padTop-it.r;it.vy=-(430+Math.min(220,S.combo*14)+Math.random()*30);it.vx=((it.x-S.padX)/(padW/2))*230+(Math.random()-.5)*30;S.padSquash=1;S.combo++;let mult=1+Math.floor(S.combo/5);let pts=(it.kind==='star'?50:10)*mult;S.score+=pts;popup(it.kind==='star'?'STAR SAVE!':'+'+pts,it.x,padTop-30,it.kind==='star'?'#ffd93d':'#7CFC98');burst(it.x,padTop-6,it.col,10);beep(it.kind==='star'?990:560+S.combo*22,.07,'square')}
+  }
+  // floor
+  if(it.y+it.r>=FLOOR){it.dead=true;
+   if(it.kind==='orn'||it.kind==='star'){loseHeart(it.x,FLOOR-24,'SHATTERED!','#ff9f1c')}
+   else{burst(it.x,FLOOR-4,'#888',6)}
+  }
+ }
+ S.items=S.items.filter(i=>!i.dead);
+ if(S.shake>0)S.shake-=dt*22;
+ document.getElementById('sc').textContent='⭐ '+S.score;document.getElementById('tm').textContent='⏱ '+Math.ceil(S.time);document.getElementById('hp').textContent='❤️'.repeat(Math.max(0,S.hearts));document.getElementById('cb').textContent=S.combo>=2?'🔥 x'+S.combo:''}
+function face(cx,cy,r,expr){x.fillStyle='#fff';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.16,0,7);x.arc(cx+r*.35,cy-r*.2,r*.16,0,7);x.fill();x.fillStyle='#111';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.07,0,7);x.arc(cx+r*.35,cy-r*.2,r*.07,0,7);x.fill();x.strokeStyle='#111';x.lineWidth=2;x.beginPath();if(expr==='angry'){x.moveTo(cx-r*.4,cy+r*.4);x.lineTo(cx+r*.4,cy+r*.4);x.moveTo(cx-r*.55,cy-r*.55);x.lineTo(cx-r*.18,cy-r*.3);x.moveTo(cx+r*.55,cy-r*.55);x.lineTo(cx+r*.18,cy-r*.3)}else if(expr==='wow'){x.arc(cx,cy+r*.3,r*.22,0,7)}else if(expr==='panic'){x.arc(cx,cy+r*.32,r*.16,0,7);x.moveTo(cx-r*.5,cy-r*.45);x.lineTo(cx+r*.5,cy-r*.45)}else{x.arc(cx,cy+r*.1,r*.35,0,Math.PI)}x.stroke()}
+function draw(){x.clearRect(0,0,W,H);if(!S){x.fillStyle='#fff';x.font='bold 22px system-ui';x.textAlign='center';x.fillText('TAP START!',W/2,H/2);return}
+ let shx=S.shake>0?(Math.random()-.5)*S.shake:0;x.save();x.translate(shx,0);
+ // floor
+ x.fillStyle='#1b1440';x.fillRect(0,FLOOR,W,H-FLOOR);x.fillStyle='#2a2060';x.fillRect(0,FLOOR,W,4);
+ // snow (background object)
+ x.fillStyle='#fff';for(let s of S.snow){x.beginPath();x.arc(s.x,s.y,s.s,0,7);x.fill()}
+ // tree (sways, shakes, face panics when ornament falls)
+ let sway=Math.sin(S.t*1.2)*5+(S.shook&&S.state==='play'?Math.sin(S.t*30)*2:0),tx=W/2+sway;
+ x.fillStyle='#5b3a1e';x.fillRect(tx-10,132,20,26);
+ for(let i=0;i<3;i++){let wdt=150-i*36,y0=36+i*36;x.fillStyle=i%2?'#0f7a3d':'#0d6b34';x.beginPath();x.moveTo(tx-wdt/2,y0+44);x.lineTo(tx,y0-14);x.lineTo(tx+wdt/2,y0+44);x.closePath();x.fill()}
+ // tinsel garland (wiggles)
+ x.strokeStyle='#ffd93d';x.lineWidth=3;x.beginPath();for(let i=0;i<=20;i++){let gx=tx-64+i*6.4,gy=104+Math.sin(i*.9+S.t*4)*4+i*1.1;i?x.lineTo(gx,gy):x.moveTo(gx,gy)}x.stroke();
+ // tangled lights overlay when reversed
+ if(S.tangleT>0){x.strokeStyle='#c77dff';x.lineWidth=2;x.beginPath();for(let i=0;i<=24;i++){let gx=tx-70+i*5.8,gy=70+Math.sin(i*1.7+S.t*9)*10;i?x.lineTo(gx,gy):x.moveTo(gx,gy)}x.stroke()}
+ face(tx,86,17,S.items.some(i=>i.vy>260)?'panic':'happy');
+ // cat on top (boss object, appears at 40s)
+ if(S.catTop){let cx=tx+52,cy=30+Math.sin(S.t*3)*2;x.fillStyle='#ff9f1c';x.beginPath();x.arc(cx,cy,15,0,7);x.fill();x.beginPath();x.moveTo(cx-12,cy-8);x.lineTo(cx-8,cy-20);x.lineTo(cx-2,cy-10);x.moveTo(cx+12,cy-8);x.lineTo(cx+8,cy-20);x.lineTo(cx+2,cy-10);x.fill();x.strokeStyle='#ff9f1c';x.lineWidth=5;x.beginPath();x.arc(cx+18,cy+6,9,Math.PI*.9,Math.PI*1.9+Math.sin(S.t*6)*.3);x.stroke();face(cx,cy,15,'angry')}
+ // items
+ for(let it of S.items){let sq=1+Math.sin(it.ph)*.05;x.save();x.translate(it.x,it.y);
+  if(it.kind==='orn'){x.shadowColor=it.col;x.shadowBlur=16;x.fillStyle=it.col;x.beginPath();x.arc(0,0,it.r*sq,0,7);x.fill();x.shadowBlur=0;x.fillStyle='#ddd';x.fillRect(-4,-it.r-5,8,6);face(0,1,it.r,it.vy>330?'panic':'happy')}
+  else if(it.kind==='star'){x.rotate(it.spin);x.shadowColor='#ffd93d';x.shadowBlur=20;x.fillStyle='#ffd93d';x.beginPath();for(let i=0;i<10;i++){let a=i*Math.PI/5-Math.PI/2,rr=i%2?it.r*.45:it.r;x[i?'lineTo':'moveTo'](Math.cos(a)*rr,Math.sin(a)*rr)}x.closePath();x.fill();x.shadowBlur=0}
+  else{x.rotate(Math.sin(it.ph)*.3);x.fillStyle='#ff2040';x.beginPath();x.ellipse(0,3,it.r*.8,it.r*.95,0,0,7);x.fill();x.fillStyle='#ff5c74';for(let b=0;b<4;b++){x.beginPath();x.arc(-10+b*6.6,-it.r+3,4.4,0,7);x.fill()}face(0,4,it.r,'angry')}
+  x.restore()}
+ // cushion (player; flips purple + upside-down face while tangled)
+ let rev=S.tangleT>0,sq=1-Math.max(0,S.padSquash)*.18;x.save();x.translate(S.padX,PADY);x.scale(1,sq);
+ let goldSkin=localStorage.getItem(SKIN)==='1';x.fillStyle=rev?'#7b2cbf':(goldSkin?'#ffd93d':'#22d3ee');x.beginPath();x.ellipse(0,0,56,15,0,0,7);x.fill();x.fillStyle=rev?'#c77dff':'#67e8f9';x.beginPath();x.ellipse(0,-4,48,9,0,0,7);x.fill();
+ x.save();if(rev)x.scale(1,-1);face(0,-2,14,rev?'wow':'happy');x.restore();x.restore();
+ // particles + popups
+ for(let p of S.parts){x.globalAlpha=1-p.t/.7;x.fillStyle=p.col;x.fillRect(p.x-4,p.y-3,8,6);x.globalAlpha=1}
+ for(let p of S.popups){x.globalAlpha=1-p.t/.9;x.fillStyle=p.col;x.font='bold 19px system-ui';x.textAlign='center';x.fillText(p.txt,p.x,p.y-p.t*34);x.globalAlpha=1}
+ x.restore();
+ if(S.state==='over'){x.fillStyle='rgba(0,0,0,.78)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.textAlign='center';x.font='bold 26px system-ui';x.fillText('GAME OVER',W/2,240);x.font='17px system-ui';x.fillText(S.overLine,W/2,276);x.font='bold 21px system-ui';x.fillText('⭐ '+S.score+' — '+rank(S.score),W/2,316);x.font='15px system-ui';x.fillText('Best: '+(localStorage.getItem(KEY)||0),W/2,346);x.fillText('Tap START to retry',W/2,382);
+ // cat sits on tree top on game-over screen (funny fail visual)
+ x.fillStyle='#ff9f1c';x.beginPath();x.arc(W/2,180,20,0,7);x.fill();face(W/2,180,20,'happy')}}
+function loop(ts){let dt=Math.min(.033,(ts-last)/1000||0);last=ts;step(dt);draw();requestAnimationFrame(loop)}
+function setPad(e){let r=cv.getBoundingClientRect();let cx=(e.touches?e.touches[0].clientX:e.clientX);padTarget=(cx-r.left)/r.width*W}
+cv.addEventListener('pointermove',setPad);cv.addEventListener('pointerdown',setPad);
+document.addEventListener('keydown',e=>{if(e.code==='ArrowLeft')keys.left=true;if(e.code==='ArrowRight')keys.right=true;if(e.code==='Space'){e.preventDefault();if(!S||S.state==='over')newGame()}});
+document.addEventListener('keyup',e=>{if(e.code==='ArrowLeft')keys.left=false;if(e.code==='ArrowRight')keys.right=false});
+document.getElementById('btn').onclick=()=>{newGame();beep(520,.07)};
+let shareBtn=document.createElement('button');shareBtn.textContent='📋 COPY RESULT';shareBtn.onclick=()=>{if(!S)return;let txt='I scored '+S.score+' ('+rank(S.score)+') in THE CAT KNOCKED IT! The cat is the topper now. Play: https://tuannx.github.io/daily-mini-games/games/the-cat-knocked-it.html';(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).catch(()=>{});shareBtn.textContent='COPIED!'};document.body.insertBefore(shareBtn,document.querySelector('p'));
+requestAnimationFrame(loop);
+</script></body></html>

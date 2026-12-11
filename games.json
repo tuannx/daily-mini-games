@@ -636,5 +636,14 @@
   "mechanic": "Pendulum hook gift-grabber (presents grow legs, drunk hook, sack shake)",
   "tagline": "Tap to drop the hook. At 12s the gifts grow legs — and at 25s the hook gets drunk.",
   "title": "HOOK-A-PRESENT!"
+ },
+ {
+  "date": "2026-12-11",
+  "day": 72,
+  "emoji": "🐱",
+  "file": "games/the-cat-knocked-it.html",
+  "mechanic": "Cushion-bounce ornament defense (tree shakes, tangled lights reverse you, cat boss at 40s)",
+  "tagline": "The cat knocked them off. Bounce the glow, dodge the paws — at 25s the lights tangle and reverse YOU.",
+  "title": "THE CAT KNOCKED IT!"
  }
 ]
