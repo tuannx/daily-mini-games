@@ -645,5 +645,14 @@
   "mechanic": "Cushion-bounce ornament defense (tree shakes, tangled lights reverse you, cat boss at 40s)",
   "tagline": "The cat knocked them off. Bounce the glow, dodge the paws — at 25s the lights tangle and reverse YOU.",
   "title": "THE CAT KNOCKED IT!"
+ },
+ {
+  "date": "2026-12-12",
+  "day": 73,
+  "emoji": "🎁",
+  "file": "games/wrap-attack.html",
+  "mechanic": "Conveyor wrap-slammer (gifts wiggle & dodge, tape roll runs away, belt reverses)",
+  "tagline": "Slam the paper on the gifts. The gifts wiggle, the belt betrays you, and the tape roll has legs.",
+  "title": "WRAP ATTACK!"
  }
 ]
