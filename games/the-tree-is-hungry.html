@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>THE TREE IS HUNGRY! — Day 74</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
+h1{font-size:22px;color:#7CFC98;text-shadow:0 0 14px #0f7a3d;letter-spacing:1px}
+.hook{color:#ffd93d;font-size:13px;margin:4px 0 8px}
+#wrap{position:relative;width:min(94vw,420px)}
+canvas{width:100%;display:block;background:#0d1030;border:2px solid #7CFC98;border-radius:14px;touch-action:none}
+button{background:#ff3860;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:15px;cursor:pointer;margin-top:8px}
+#hud{display:flex;gap:12px;font-weight:700;margin:6px 0;font-size:15px;flex-wrap:wrap;justify-content:center}
+a{color:#7CFC98}
+</style></head><body>
+<h1>🎄 THE TREE IS HUNGRY!</h1><div class="hook">Feed it the glowing one. In order!</div>
+<div id="hud"><span id="sc">⭐ 0</span><span id="tm">⏱ 60</span><span id="hp">❤️❤️❤️</span><span id="nx">NEXT: ⭐</span><span id="cb"></span></div>
+<div id="wrap"><canvas id="c" width="420" height="640"></canvas></div>
+<button id="btn">▶ START / RESTART</button>
+<p style="margin-top:8px;font-size:13px"><a href="../index.html">← All games</a></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const W=420,H=640,KEY='tree-hungry-best',SKIN='tree-hungry-gold';
+const SHAPES=[{id:'star',col:'#ffd93d',label:'⭐'},{id:'bell',col:'#22d3ee',label:'🔔'},{id:'cane',col:'#ff7a9c',label:'🍬'},{id:'snow',col:'#e2f3ff',label:'❄️'},{id:'heart',col:'#c77dff',label:'💜'}];
+let S=null,last=0,AC=null,treeTarget=W/2,keys={};
+function beep(f,d=.07,type='square',v=.05){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();let o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function rank(s){return s>=700?'TREE WHISPERER':s>=500?'ORNAMENT CHEF':s>=320?'BRANCH MANAGER':s>=160?'SAPLING SNACKER':'TREE FOOD'}
+function newGame(){S={t:0,time:60,score:0,combo:0,hearts:3,state:'play',treeX:W/2,seq:0,items:[],popups:[],parts:[],snow:[],splats:[],shake:0,spawnT:0,caneT:11,lie:false,lieT:0,lieCycle:0,sneeze:false,sneezeT:0,sneezeCD:6,sneezeDir:1,rush:false,overLine:'',mouthT:0};
+for(let i=0;i<38;i++)S.snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2.2,v:12+Math.random()*22});
+treeTarget=W/2;spawnItem();spawnItem()}
+function target(){return SHAPES[S.seq%SHAPES.length]}
+function spawnItem(kind){let r=Math.random();let k=kind||(r<.58?'target':(r<.86?'angry':'decoy-dim'));
+ // before 12s no decoys: dim non-target shapes are harmless sparkle, after 12s decoy mimics target shape
+ if(k==='decoy-dim'&&S.t<12)k='sparkle';
+ let sh=k==='target'?target():(k==='decoy'?target():SHAPES[Math.floor(Math.random()*SHAPES.length)]);
+ if(k==='decoy'&&S.t<12)k='angry';
+ S.items.push({kind:k,shape:sh,ix:30+Math.random()*(W-60),y:-30,vy:120+Math.random()*50+S.t*1.1,r:19,ph:Math.random()*6,sway:Math.random()*6,flashT:k==='decoy'?.6:0})}
+function spawnCane(){S.items.push({kind:'cane',shape:SHAPES[2],ix:30+Math.random()*(W-60),y:-30,vy:105,r:18,ph:0,sway:2,flashT:0,zig:1})}
+function popup(txt,px,py,col){S.popups.push({txt,x:px,y:py,t:0,col:col||'#ffd93d'})}
+function burst(px,py,col,n){for(let i=0;i<(n||12);i++)S.parts.push({x:px,y:py,vx:(Math.random()-.5)*280,vy:-Math.random()*240-20,t:0,col})}
+function loseHeart(px,py,txt,col){S.hearts--;S.combo=0;popup(txt,px,py,col);burst(px,py,col,18);S.shake=9;beep(110,.22,'sawtooth');if(S.hearts<=0)gameOver()}
+function gameOver(){if(!S||S.state==='over')return;S.state='over';let lines=['The tree ate the bauble. And you.','Decorated: wrong. Spectacularly wrong.','The tree is still hungry. It eyes you.','Three baubles. The tree filed a complaint.'];S.overLine=S.time<=0&&S.hearts>0?'The tree is FULL. You survived decorating.':lines[Math.floor(Math.random()*lines.length)];let b=+localStorage.getItem(KEY)||0;if(S.score>b)localStorage.setItem(KEY,S.score);if(S.score>=500)localStorage.setItem(SKIN,'1');beep(90,.4,'sawtooth')}
+function step(dt){if(!S)return;let t=S.t+=dt;
+ for(let s of S.snow){s.y+=s.v*dt*(S.rush?2:1);if(s.y>H){s.y=-4;s.x=Math.random()*W}}
+ for(let p of S.parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=520*dt}
+ S.parts=S.parts.filter(p=>p.t<.7);for(let p of S.popups)p.t+=dt;S.popups=S.popups.filter(p=>p.t<.95);
+ if(S.mouthT>0)S.mouthT-=dt;
+ if(S.state!=='play')return;
+ S.time-=dt;if(S.time<=0){S.time=0;gameOver();return}
+ // twist 1 at 12s: colours lie — decoys copy the target SHAPE in angry red, no glow, angry face (shape stops being enough; glow+face are truth)
+ if(t>12&&!S.lie){S.lie=true;S.lieCycle=0;popup('THE COLOURS LIE!',W/2,200,'#c77dff');beep(220,.2,'sawtooth')}
+ if(S.lie){S.lieCycle+=dt;let ph=S.lieCycle%10;S.lieT=(ph>6)?4:0;if(S.lieT>0)S.lieT-=dt}
+ // twist 2 at 25s: the tree sneezes — it dashes sideways on its own for 0.6s, ornaments wobble
+ if(t>25&&!S.sneeze){S.sneeze=true;popup('IT SNEEZES NOW!',W/2,200,'#7CFC98');beep(160,.25,'sawtooth')}
+ if(S.sneeze){S.sneezeCD-=dt;if(S.sneezeCD<=0){S.sneezeCD=5+Math.random()*2.5;S.sneezeT=.6;S.sneezeDir=Math.random()<.5?-1:1;popup('ACHOO!',S.treeX,430,'#7CFC98');beep(300,.15,'sawtooth');burst(S.treeX,470,'#e2f3ff',10)}}
+ if(S.sneezeT>0)S.sneezeT-=dt;
+ if(t>40&&!S.rush){S.rush=true;popup('BLIZZARD RUSH!',W/2,200,'#ff3860');beep(880,.15,'square')}
+ // tree movement (sneeze overrides the player — persistent purple dizzy tint the whole dash, L9)
+ let dir=0;if(keys.left)dir-=1;if(keys.right)dir+=1;
+ if(S.sneezeT>0){S.treeX+=S.sneezeDir*330*dt}
+ else if(dir!==0){S.treeX+=dir*470*dt}
+ else{let d=treeTarget-S.treeX;S.treeX+=Math.max(-640*dt,Math.min(640*dt,d))}
+ S.treeX=Math.max(52,Math.min(W-52,S.treeX));
+ // spawns
+ S.spawnT-=dt;let rate=S.rush?.55:(S.lie?.8:1.02);
+ if(S.spawnT<=0){S.spawnT=rate*(0.7+Math.random()*.6);spawnItem(S.lie&&Math.random()<.3?'decoy':undefined)}
+ S.caneT-=dt;if(S.caneT<=0){S.caneT=11+Math.random()*7;spawnCane();popup('CANE ESCAPING!',W/2,200,'#ff7a9c')}
+ // item motion + catching (tree mouth zone)
+ for(let it of S.items){it.ph+=dt*6;it.y+=it.vy*dt*(S.rush?1.3:1);
+  it.x=it.ix+Math.sin(it.ph*.9+it.sway)*16;
+  if(it.kind==='cane'){it.ix+=it.zig*70*dt;if(it.ix<26||it.ix>W-26)it.zig*=-1}
+  if(it.flashT>0)it.flashT-=dt;
+  let dx=Math.abs(it.x-S.treeX);
+  if(it.y>H-118&&it.y<H-84&&dx<58){it.dead=true;S.mouthT=.3;
+   if(it.kind==='target'){S.combo++;let mult=1+Math.floor(S.combo/5);let pts=15*mult;S.score+=pts;S.seq++;popup('YUM! +'+pts,it.x,H-150,'#7CFC98');burst(it.x,it.y,it.shape.col,16);beep(560+S.combo*22,.07,'square')}
+   else if(it.kind==='cane'){S.combo++;let pts=50*(1+Math.floor(S.combo/5));S.score+=pts;popup('CANE CAUGHT! +'+pts,it.x,H-150,'#ffd93d');burst(it.x,it.y,'#ffd93d',18);beep(990,.1,'square')}
+   else if(it.kind==='sparkle'){S.score+=3;popup('PRETTY. +3',it.x,H-150,'#94a3b8');beep(700,.05,'square')}
+   else{loseHeart(it.x,H-150,it.kind==='decoy'?'FAKE! NO GLOW!':'ANGRY BAUBLE!','#ff3860');S.splats.push({x:it.x,y:H-24,col:'#ff2040',ph:Math.random()*6})}
+  } else if(it.y>H-16){it.dead=true;
+   if(it.kind==='target'){S.combo=0;popup('MISSED IT!',it.x,H-60,'#ff9f1c');S.splats.push({x:it.x,y:H-24,col:it.shape.col,ph:Math.random()*6});beep(200,.1,'square')}
+   else if(it.kind==='cane'){popup('CANE ESCAPED!',it.x,H-60,'#ff7a9c')}
+   else if(dx<78){S.score+=5;popup('SO CLOSE! +5',it.x,H-60,'#7CFC98')}
+  }
+ }
+ S.items=S.items.filter(i=>!i.dead);
+ if(S.splats.length>7)S.splats.shift();
+ if(S.shake>0)S.shake-=dt*22;
+ document.getElementById('sc').textContent='⭐ '+S.score;document.getElementById('tm').textContent='⏱ '+Math.ceil(S.time);document.getElementById('hp').textContent='❤️'.repeat(Math.max(0,S.hearts));document.getElementById('nx').textContent='NEXT: '+target().label;document.getElementById('cb').textContent=S.combo>=2?'🔥 x'+S.combo:''}
+function face(cx,cy,r,expr){x.fillStyle='#fff';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.16,0,7);x.arc(cx+r*.35,cy-r*.2,r*.16,0,7);x.fill();x.fillStyle='#111';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.07,0,7);x.arc(cx+r*.35,cy-r*.2,r*.07,0,7);x.fill();x.strokeStyle='#111';x.lineWidth=2;x.beginPath();if(expr==='angry'){x.moveTo(cx-r*.4,cy+r*.42);x.lineTo(cx+r*.4,cy+r*.42);x.moveTo(cx-r*.55,cy-r*.55);x.lineTo(cx-r*.18,cy-r*.3);x.moveTo(cx+r*.55,cy-r*.55);x.lineTo(cx+r*.18,cy-r*.3)}else if(expr==='wow'){x.arc(cx,cy+r*.3,r*.22,0,7)}else if(expr==='dizzy'){x.moveTo(cx-r*.3,cy+r*.35);x.lineTo(cx+r*.3,cy+r*.2)}else{x.arc(cx,cy+r*.08,r*.36,0,Math.PI)}x.stroke()}
+function drawShape(it){let c=it.x,cy=it.y,r=it.r,sq=1+Math.sin(it.ph)*.06;
+ let glow=it.kind==='target'||it.kind==='cane';let col=it.kind==='angry'||it.kind==='decoy'?'#ff2040':it.shape.col;
+ if(it.flashT>0&&Math.floor(it.flashT*10)%2===0)col='#c77dff';
+ x.save();x.translate(c,cy);x.scale(sq,sq);
+ if(glow){x.shadowColor=col;x.shadowBlur=20}
+ x.fillStyle=col;
+ if(it.shape.id==='star'){x.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.48:r;x.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}x.closePath();x.fill()}
+ else if(it.shape.id==='bell'){x.beginPath();x.arc(0,-2,r*.78,Math.PI,0);x.lineTo(r*.7,r*.55);x.lineTo(-r*.7,r*.55);x.closePath();x.fill();x.beginPath();x.arc(0,r*.72,4.5,0,7);x.fill()}
+ else if(it.shape.id==='cane'||it.kind==='cane'){x.strokeStyle=it.kind==='cane'?'#ffd93d':col;x.lineWidth=9;x.beginPath();x.arc(4,-6,9,-.4,2.6);x.lineTo(4,r);x.stroke()}
+ else if(it.shape.id==='snow'){x.strokeStyle=col;x.lineWidth=3.4;for(let i=0;i<3;i++){let a=i*Math.PI/3;x.beginPath();x.moveTo(-Math.cos(a)*r,-Math.sin(a)*r);x.lineTo(Math.cos(a)*r,Math.sin(a)*r);x.stroke()}}
+ else{x.beginPath();x.moveTo(0,r*.85);x.bezierCurveTo(-r*1.15,-r*.1,-r*.55,-r*1.05,0,-r*.4);x.bezierCurveTo(r*.55,-r*1.05,r*1.15,-r*.1,0,r*.85);x.fill()}
+ if(it.kind==='angry'||it.kind==='decoy'){x.beginPath();x.arc(0,0,r*.92,0,7);x.fill()}
+ x.shadowBlur=0;
+ face(0,1,r-4,(it.kind==='angry'||it.kind==='decoy')?'angry':(it.kind==='target'?'happy':'wow'));
+ x.restore()}
+function draw(){x.clearRect(0,0,W,H);if(!S){x.fillStyle='#fff';x.font='bold 22px system-ui';x.textAlign='center';x.fillText('TAP START!',W/2,H/2);return}
+ let shx=S.shake>0?(Math.random()-.5)*S.shake:0;x.save();x.translate(shx,0);
+ // snow (background object, drifts faster in the blizzard)
+ x.fillStyle='#fff';for(let s of S.snow){x.beginPath();x.arc(s.x,s.y,s.s,0,7);x.fill()}
+ // snowman bystander (background object — jumps when your combo climbs)
+ let jump=S.combo>=3?Math.abs(Math.sin(S.t*7))*8:0;
+ x.fillStyle='#fff';x.beginPath();x.arc(382,H-58-jump,17,0,7);x.arc(382,H-30-jump,23,0,7);x.fill();face(382,H-58-jump,12,'wow');
+ x.fillStyle='#ff9f1c';x.beginPath();x.moveTo(382,H-58-jump);x.lineTo(396,H-55-jump);x.lineTo(382,H-52-jump);x.fill();
+ // next-target beacon (the only big glow at the top — shows the order)
+ let tg=target();x.save();x.translate(W/2,44);x.shadowColor=tg.col;x.shadowBlur=18+Math.sin(S.t*5)*6;x.fillStyle=tg.col;x.beginPath();x.arc(0,0,21,0,7);x.fill();x.shadowBlur=0;x.fillStyle='#0d1030';x.font='bold 13px system-ui';x.textAlign='center';x.fillText('NEXT',0,5);x.restore();
+ // falling items
+ for(let it of S.items)drawShape(it);
+ // splats on the snow (failed ornaments stay as evidence)
+ for(let sp of S.splats){x.fillStyle=sp.col;x.globalAlpha=.75;x.beginPath();x.ellipse(sp.x,sp.y,15,6,0,0,7);x.fill();x.globalAlpha=1;face(sp.x,sp.y-2,10,'dizzy')}
+ // ground snow
+ x.fillStyle='#e8f4ff';x.fillRect(0,H-18,W,18);
+ // THE TREE (player) — tiers grow with score, garland blinks, purple + dizzy the whole sneeze dash (L9 persistent state)
+ let sneezing=S.sneezeT>0,lieGlow=S.lie&&((S.lieCycle%10)>6);
+ let tiers=3+Math.min(2,Math.floor(S.score/220));
+ x.save();x.translate(S.treeX,H-96);let wob=Math.sin(S.t*3)*.03;x.rotate(wob);
+ x.fillStyle='#5b3a1e';x.fillRect(-9,58,18,26);
+ for(let i=0;i<tiers;i++){let wdt=118-i*22,y0=44-i*26;x.fillStyle=sneezing?'#5b21b6':(lieGlow?'#14532d':(i%2?'#0f7a3d':'#0d6b34'));x.beginPath();x.moveTo(-wdt/2,y0+26);x.lineTo(0,y0-16);x.lineTo(wdt/2,y0+26);x.closePath();x.fill()}
+ let lcols=['#ff3860','#ffd93d','#22d3ee'];for(let i=0;i<9;i++){x.fillStyle=lcols[i%3];x.globalAlpha=.5+.5*Math.sin(S.t*4+i*1.9);x.beginPath();x.arc(-40+(i%5)*20,-6+Math.floor(i/5)*30,3.2,0,7);x.fill()}x.globalAlpha=1;
+ let goldSkin=localStorage.getItem(SKIN)==='1';if(goldSkin){x.fillStyle='#ffd93d';x.beginPath();x.arc(0,-tiers*26-2,7,0,7);x.fill()}
+ // mouth — opens wide when an item is close, chomps on catch
+ let mouthR=S.mouthT>0?13:7;x.fillStyle='#3f0d1e';x.beginPath();x.arc(0,26,mouthR,0,7);x.fill();
+ face(0,4,17,sneezing?'dizzy':'happy');
+ x.restore();
+ if(sneezing){x.fillStyle='#c77dff';x.font='bold 17px system-ui';x.textAlign='center';x.fillText('ACHOO!',S.treeX,H-230)}
+ // particles + popups
+ for(let p of S.parts){x.globalAlpha=1-p.t/.7;x.fillStyle=p.col;x.fillRect(p.x-4,p.y-3,8,6);x.globalAlpha=1}
+ for(let p of S.popups){x.globalAlpha=1-p.t/.95;x.fillStyle=p.col;x.font='bold 19px system-ui';x.textAlign='center';x.fillText(p.txt,p.x,p.y-p.t*34);x.globalAlpha=1}
+ x.restore();
+ if(S.state==='over'){x.fillStyle='rgba(0,0,0,.78)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.textAlign='center';x.font='bold 26px system-ui';x.fillText('GAME OVER',W/2,240);x.font='17px system-ui';x.fillText(S.overLine,W/2,276);x.font='bold 21px system-ui';x.fillText('⭐ '+S.score+' — '+rank(S.score),W/2,316);x.font='15px system-ui';x.fillText('Best: '+(localStorage.getItem(KEY)||0),W/2,346);x.fillText('Tap START to retry',W/2,382);
+ x.fillStyle='#ff2040';x.beginPath();x.arc(W/2,168,24,0,7);x.fill();face(W/2,168,19,'dizzy')}}
+function loop(ts){let dt=Math.min(.033,(ts-last)/1000||0);last=ts;step(dt);draw();requestAnimationFrame(loop)}
+function setTree(e){let r=cv.getBoundingClientRect();let cx=(e.touches?e.touches[0].clientX:e.clientX);treeTarget=(cx-r.left)/r.width*W}
+cv.addEventListener('pointermove',setTree);cv.addEventListener('pointerdown',setTree);
+document.addEventListener('keydown',e=>{if(e.code==='ArrowLeft')keys.left=true;if(e.code==='ArrowRight')keys.right=true;if(e.code==='Space'){e.preventDefault();if(!S||S.state==='over')newGame()}});
+document.addEventListener('keyup',e=>{if(e.code==='ArrowLeft')keys.left=false;if(e.code==='ArrowRight')keys.right=false});
+document.getElementById('btn').onclick=()=>{newGame();beep(520,.07)};
+let shareBtn=document.createElement('button');shareBtn.textContent='📋 COPY RESULT';shareBtn.onclick=()=>{if(!S)return;let txt='I scored '+S.score+' ('+rank(S.score)+') in THE TREE IS HUNGRY! It sneezed on me. Play: https://tuannx.github.io/daily-mini-games/games/the-tree-is-hungry.html';(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).catch(()=>{});shareBtn.textContent='COPIED!'};document.body.insertBefore(shareBtn,document.querySelector('p'));
+requestAnimationFrame(loop);
+</script></body></html>

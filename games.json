@@ -654,5 +654,14 @@
   "mechanic": "Conveyor wrap-slammer (gifts wiggle & dodge, tape roll runs away, belt reverses)",
   "tagline": "Slam the paper on the gifts. The gifts wiggle, the belt betrays you, and the tape roll has legs.",
   "title": "WRAP ATTACK!"
+ },
+ {
+  "date": "2026-12-13",
+  "day": 74,
+  "emoji": "🎄",
+  "file": "games/the-tree-is-hungry.html",
+  "mechanic": "Sequence-order ornament catcher (colours lie at 12s, tree sneezes at 25s, blizzard rush)",
+  "tagline": "Feed the tree the glowing one — in order. At 12s the colours lie, and at 25s it sneezes.",
+  "title": "THE TREE IS HUNGRY!"
  }
 ]
