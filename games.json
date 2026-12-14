@@ -663,5 +663,14 @@
   "mechanic": "Sequence-order ornament catcher (colours lie at 12s, tree sneezes at 25s, blizzard rush)",
   "tagline": "Feed the tree the glowing one — in order. At 12s the colours lie, and at 25s it sneezes.",
   "title": "THE TREE IS HUNGRY!"
+ },
+ {
+  "date": "2026-12-14",
+  "day": 75,
+  "emoji": "🐧",
+  "file": "games/penguin-cant-brake.html",
+  "mechanic": "Brakeless belly-slide dodger (steering flips on black ice)",
+  "tagline": "No brakes. Only fish. At 25s the black ice flips your steering — and the penguin.",
+  "title": "PENGUIN CAN'T BRAKE!"
  }
 ]

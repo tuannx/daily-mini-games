@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PENGUIN CAN'T BRAKE! — Day 75</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
+h1{font-size:22px;color:#7dd3fc;text-shadow:0 0 14px #0369a1;letter-spacing:1px}
+.hook{color:#ffd93d;font-size:13px;margin:4px 0 8px}
+#wrap{position:relative;width:min(94vw,420px)}
+canvas{width:100%;display:block;background:#0d1b3e;border:2px solid #7dd3fc;border-radius:14px;touch-action:none}
+button{background:#ff3860;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:15px;cursor:pointer;margin-top:8px}
+#hud{display:flex;gap:12px;font-weight:700;margin:6px 0;font-size:15px;flex-wrap:wrap;justify-content:center}
+a{color:#7dd3fc}
+</style></head><body>
+<h1>🐧 PENGUIN CAN'T BRAKE!</h1><div class="hook">No brakes. Only fish. Steer!</div>
+<div id="hud"><span id="sc">⭐ 0</span><span id="tm">⏱ 60</span><span id="hp">❤️❤️❤️</span><span id="cb"></span></div>
+<div id="wrap"><canvas id="c" width="420" height="640"></canvas></div>
+<button id="btn">▶ START / RESTART</button>
+<p style="margin-top:8px;font-size:13px"><a href="../index.html">← All games</a></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const W=420,H=640,KEY='penguin-brake-best',SKIN='penguin-brake-goldscarf';
+let S=null,last=0,AC=null,keys={},pointerX=null;
+function beep(f,d=.07,type='square',v=.05){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();let o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function rank(s){return s>=800?'BRAKELESS LEGEND':s>=550?'ICE DRIFTER':s>=350?'FISH MAGNET':s>=180?'BELLY SLIDER':'WET PENGUIN'}
+function newGame(){S={t:0,time:60,score:0,combo:0,hearts:3,state:'play',px:W/2,pvx:0,tilt:0,spin:0,items:[],popups:[],parts:[],snow:[],splats:[],shake:0,spawnT:0,goldT:14,speed:250,sneezeT:0,sneezeCD:7,sneezeOn:false,blackIce:false,blackT:0,frenzy:false,overLine:'',invuln:0,boostT:0};
+for(let i=0;i<42;i++)S.snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2.2,v:14+Math.random()*24});
+spawnItem();spawnItem()}
+function popup(txt,px,py,col){S.popups.push({txt,x:px,y:py,t:0,col:col||'#ffd93d'})}
+function burst(px,py,col,n){for(let i=0;i<(n||12);i++)S.parts.push({x:px,y:py,vx:(Math.random()-.5)*300,vy:(Math.random()-.5)*300,t:0,col})}
+function spawnItem(kind){let r=Math.random();let k=kind||(r<.42?'fish':(r<.68?'snowman':(r<.86?'crack':'pad')));
+ S.items.push({kind:k,x:34+Math.random()*(W-68),y:-36,vy:0,r:k==='crack'?26:22,ph:Math.random()*6,zig:Math.random()<.5?-1:1,near:false})}
+function spawnGold(){S.items.push({kind:'gold',x:40+Math.random()*(W-80),y:-36,vy:0,r:21,ph:0,zig:1,near:false})}
+function loseHeart(px,py,txt){S.hearts--;S.combo=0;popup(txt,px,py,'#ff3860');burst(px,py,'#ff3860',18);S.shake=10;S.spin=6.28;beep(110,.22,'sawtooth');if(S.hearts<=0)gameOver()}
+function gameOver(){if(!S||S.state==='over')return;S.state='over';let lines=['Stopped. By a snowman. Face-first.','The fish saw everything. Everything.','Brakes were a lie. So was steering.','He slid into legend. And a tree.'];S.overLine=S.time<=0&&S.hearts>0?'He finally stopped. At the finish.':lines[Math.floor(Math.random()*lines.length)];let b=+localStorage.getItem(KEY)||0;if(S.score>b)localStorage.setItem(KEY,S.score);if(S.score>=400)localStorage.setItem(SKIN,'1');beep(90,.4,'sawtooth')}
+function step(dt){if(!S)return;S.t+=dt;let t=S.t;
+ let spd=S.speed*(S.sneezeT>0?1.55:1)*(S.boostT>0?1.3:1)*(S.frenzy?1.18:1);
+ for(let s of S.snow){s.y+=(s.v+spd*.35)*dt;if(s.y>H){s.y=-4;s.x=Math.random()*W}}
+ for(let p of S.parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt}
+ S.parts=S.parts.filter(p=>p.t<.6);for(let p of S.popups)p.t+=dt;S.popups=S.popups.filter(p=>p.t<.95);
+ if(S.state!=='play')return;
+ S.time-=dt;if(S.time<=0){S.time=0;gameOver();return}
+ S.speed=250+t*2.6;
+ if(S.invuln>0)S.invuln-=dt;if(S.boostT>0)S.boostT-=dt;
+ // twist 1 at 12s: sneeze boosts — recurring, penguin inflates before each blast
+ if(t>12&&!S.sneezeOn){S.sneezeOn=true;popup('HE SNEEZES NOW!',W/2,190,'#7dd3fc');beep(220,.2,'sawtooth')}
+ if(S.sneezeOn){if(S.sneezeT>0)S.sneezeT-=dt;else{S.sneezeCD-=dt;if(S.sneezeCD<=0){S.sneezeCD=6+Math.random()*3;S.sneezeT=3.2;popup('ACHOO! TURBO!',S.px,430,'#7dd3fc');beep(340,.16,'sawtooth');burst(S.px,520,'#e0f2fe',14)}}}
+ // twist 2 at 25s: BLACK ICE — steering inverts for 8s, penguin stays UPSIDE-DOWN + ice turns purple the whole effect (L9 persistent visual, not just a popup)
+ if(t>25&&!S.blackIce&&S.blackT<=0){S.blackIce=true;S.blackT=8;popup('BLACK ICE! STEERING FLIPPED!',W/2,190,'#c77dff');beep(180,.25,'sawtooth')}
+ if(S.blackIce){S.blackT-=dt;if(S.blackT<=0)S.blackIce=false}
+ // twist 3 at 40s: fish frenzy
+ if(t>40&&!S.frenzy){S.frenzy=true;popup('FISH FRENZY!',W/2,190,'#ffd93d');beep(880,.15,'square')}
+ // steering — black ice inverts BOTH input modes for the whole window
+ let flip=S.blackIce?-1:1;
+ if(pointerX!==null){let tx=S.px+(S.px-pointerX)*0+ (flip===1?pointerX:W-pointerX);let d=tx-S.px;S.pvx=d*7}
+ else{let steer=((keys.left?-1:0)+(keys.right?1:0))*flip;if(steer!==0)S.pvx=steer*340;else S.pvx*=Math.pow(.002,dt)}
+ S.px+=S.pvx*dt;S.tilt=Math.max(-.5,Math.min(.5,S.pvx/700));
+ if(S.px<28){S.px=28;S.pvx=Math.abs(S.pvx)*.4}if(S.px>W-28){S.px=W-28;S.pvx=-Math.abs(S.pvx)*.4}
+ if(S.spin>0)S.spin=Math.max(0,S.spin-dt*10);
+ // spawns
+ S.spawnT-=dt;let rate=S.frenzy?.42:(t>25?.62:.8);
+ if(S.spawnT<=0){S.spawnT=rate*(0.65+Math.random()*.6);spawnItem()}
+ S.goldT-=dt;if(S.goldT<=0){S.goldT=13+Math.random()*8;spawnGold();popup('GOLD FISH ESCAPING!',W/2,190,'#ffd93d')}
+ // items fall toward penguin (penguin zone y=520)
+ let py=520;
+ for(let it of S.items){it.ph+=dt*6;it.y+=spd*dt*(it.kind==='gold'?1.06:1);
+  if(it.kind==='gold'){it.x+=it.zig*95*dt;if(it.x<28||it.x>W-28)it.zig*=-1}
+  let dx=it.x-S.px,dy=it.y-py,dist=Math.hypot(dx,dy);
+  if(dist<46){it.dead=true;
+   if(it.kind==='fish'){S.combo++;let mult=1+Math.floor(S.combo/5);let pts=10*mult;S.score+=pts;popup('YUM! +'+pts,it.x,py-56,'#7CFC98');burst(it.x,it.y,'#ffd93d',12);beep(560+S.combo*20,.06,'square')}
+   else if(it.kind==='gold'){S.combo++;let pts=50*(1+Math.floor(S.combo/5));S.score+=pts;popup('GOLD! +'+pts,it.x,py-56,'#ffd93d');burst(it.x,it.y,'#ffd93d',20);beep(990,.1,'square')}
+   else if(it.kind==='pad'){S.boostT=3;S.invuln=3;popup('BOOST! UNTOUCHABLE!',it.x,py-56,'#22d3ee');burst(it.x,it.y,'#22d3ee',16);beep(760,.12,'square')}
+   else if(S.invuln<=0){loseHeart(it.x,py-40,it.kind==='snowman'?'SNOWMAN HIT!':'CRACKED ICE!');S.splats.push({x:it.x,y:py+44,col:it.kind==='snowman'?'#ff2040':'#38bdf8',ph:Math.random()*6})}
+   else{popup('SMASHED THROUGH!',it.x,py-56,'#22d3ee');burst(it.x,it.y,'#e0f2fe',14);S.score+=5}
+  } else if(it.y>H+40){it.dead=true;
+   if((it.kind==='snowman'||it.kind==='crack')&&!it.near&&Math.abs(it.x-S.px)<70){S.score+=5;popup('SO CLOSE! +5',it.x,H-70,'#7CFC98')}
+   if(it.kind==='fish')S.combo=0;
+  }
+  if((it.kind==='snowman'||it.kind==='crack')&&Math.abs(it.y-py)<60&&Math.abs(it.x-S.px)<64)it.near=true;
+ }
+ S.items=S.items.filter(i=>!i.dead);
+ if(S.splats.length>6)S.splats.shift();
+ if(S.shake>0)S.shake-=dt*24;
+ document.getElementById('sc').textContent='⭐ '+S.score;document.getElementById('tm').textContent='⏱ '+Math.ceil(S.time);document.getElementById('hp').textContent='❤️'.repeat(Math.max(0,S.hearts));document.getElementById('cb').textContent=S.combo>=2?'🔥 x'+S.combo:''}
+function face(cx,cy,r,expr){x.fillStyle='#fff';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.17,0,7);x.arc(cx+r*.35,cy-r*.2,r*.17,0,7);x.fill();x.fillStyle='#111';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.08,0,7);x.arc(cx+r*.35,cy-r*.2,r*.08,0,7);x.fill();x.strokeStyle='#111';x.lineWidth=2;x.beginPath();if(expr==='angry'){x.moveTo(cx-r*.4,cy+r*.42);x.lineTo(cx+r*.4,cy+r*.42);x.moveTo(cx-r*.55,cy-r*.55);x.lineTo(cx-r*.18,cy-r*.3);x.moveTo(cx+r*.55,cy-r*.55);x.lineTo(cx+r*.18,cy-r*.3)}else if(expr==='wow'){x.arc(cx,cy+r*.3,r*.22,0,7)}else if(expr==='dizzy'){x.moveTo(cx-r*.3,cy+r*.35);x.lineTo(cx+r*.3,cy+r*.2)}else{x.arc(cx,cy+r*.08,r*.36,0,Math.PI)}x.stroke()}
+function drawItem(it){let c=it.x,cy=it.y,r=it.r,sq=1+Math.sin(it.ph)*.07;x.save();x.translate(c,cy);
+ if(it.kind==='fish'||it.kind==='gold'){let col=it.kind==='gold'?'#ffd93d':'#ffb703';x.shadowColor=col;x.shadowBlur=18;x.fillStyle=col;x.beginPath();x.ellipse(0,0,r,r*.62,0,0,7);x.fill();x.beginPath();x.moveTo(r*.8,0);x.lineTo(r*1.45,-r*.55);x.lineTo(r*1.45,r*.55);x.closePath();x.fill();x.shadowBlur=0;face(-r*.25,0,r*.62,it.kind==='gold'?'wow':'happy')}
+ else if(it.kind==='pad'){x.shadowColor='#22d3ee';x.shadowBlur=18;x.fillStyle='#22d3ee';x.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.48:r;x.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}x.closePath();x.fill();x.shadowBlur=0;face(0,0,r-6,'happy')}
+ else if(it.kind==='snowman'){x.scale(sq,sq);x.fillStyle='#f8fafc';x.beginPath();x.arc(0,8,r*.95,0,7);x.arc(0,-r*.75,r*.68,0,7);x.fill();x.fillStyle='#ff2040';x.fillRect(-r*.68,-r*1.28,r*1.36,7);face(0,-r*.75,r*.6,'angry');x.strokeStyle='#7c2d12';x.lineWidth=3;x.beginPath();x.moveTo(-r*.8,4);x.lineTo(-r*1.35,-8);x.moveTo(r*.8,4);x.lineTo(r*1.35,-8);x.stroke()}
+ else{x.fillStyle='#0b1226';x.beginPath();x.ellipse(0,0,r*1.25,r*.7,0,0,7);x.fill();x.strokeStyle='#ff3860';x.lineWidth=2.5;x.beginPath();x.moveTo(-r,0);x.lineTo(-r*.3,-6);x.lineTo(r*.2,4);x.lineTo(r,-2);x.stroke();face(0,-2,r*.55,'angry')}
+ x.restore()}
+function draw(){x.clearRect(0,0,W,H);if(!S){x.fillStyle='#fff';x.font='bold 22px system-ui';x.textAlign='center';x.fillText('TAP START!',W/2,H/2);return}
+ // ice — purple the WHOLE black-ice effect (L9)
+ let purple=S.blackIce;x.fillStyle=purple?'#2e1065':'#0d1b3e';x.fillRect(0,0,W,H);
+ x.strokeStyle=purple?'rgba(199,125,255,.25)':'rgba(125,211,252,.18)';x.lineWidth=3;for(let i=0;i<5;i++){let lx=42+i*84+Math.sin(S.t*.7+i)*6;x.beginPath();x.moveTo(lx,0);x.lineTo(lx-14,H);x.stroke()}
+ let shx=S.shake>0?(Math.random()-.5)*S.shake:0;x.save();x.translate(shx,0);
+ x.fillStyle='#fff';for(let s of S.snow){x.beginPath();x.arc(s.x,s.y,s.s,0,7);x.fill()}
+ // bystander penguins on the banks (background objects — slide & cheer on combo)
+ for(let side of[-1,1]){let bx=side<0?18:W-18,by=140+((S.t*60)%360);x.save();x.translate(bx,by);x.fillStyle='#1e293b';x.beginPath();x.ellipse(0,0,11,15,0,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.ellipse(0,3,6,9,0,0,7);x.fill();x.restore()}
+ for(let it of S.items)drawItem(it);
+ for(let sp of S.splats){x.fillStyle=sp.col;x.globalAlpha=.7;x.beginPath();x.ellipse(sp.x,sp.y,16,6,0,0,7);x.fill();x.globalAlpha=1;face(sp.x,sp.y-2,10,'dizzy')}
+ // PENGUIN (player) — belly slide, tilt, spin on hit, upside-down the whole black-ice window, golden scarf if unlocked
+ let py=520,inflate=S.sneezeOn&&S.sneezeT<=0&&S.sneezeCD<1?1.18:1;
+ x.save();x.translate(S.px,py);x.rotate(S.tilt+(S.spin>0?S.spin:0)+(purple?Math.PI:0));x.scale(inflate,2-inflate>0?inflate:1);
+ if(S.invuln>0&&Math.floor(S.t*10)%2===0){x.globalAlpha=.55}
+ x.fillStyle='#0f172a';x.beginPath();x.ellipse(0,0,30,22,0,0,7);x.fill();
+ x.fillStyle='#fff';x.beginPath();x.ellipse(0,4,19,14,0,0,7);x.fill();
+ x.fillStyle='#0f172a';x.beginPath();x.arc(0,-16,15,0,7);x.fill();
+ x.fillStyle='#fff';x.beginPath();x.arc(0,-15,10.5,0,7);x.fill();
+ face(0,-16,11,S.spin>0?'dizzy':(purple?'wow':'happy'));
+ x.fillStyle='#ff9f1c';x.beginPath();x.moveTo(-4,-9);x.lineTo(5,-9);x.lineTo(0,-3);x.closePath();x.fill();
+ x.fillStyle='#ff9f1c';x.beginPath();x.ellipse(-32,4,9,5,-.5,0,7);x.ellipse(32,4,9,5,.5,0,7);x.fill();
+ let gold=localStorage.getItem(SKIN)==='1';x.fillStyle=gold?'#ffd93d':'#ff3860';x.fillRect(-13,-6,26,5);
+ x.restore();
+ // snow spray behind penguin
+ if(S.state==='play'){x.fillStyle='rgba(255,255,255,.8)';for(let i=0;i<6;i++){let sx=S.px+(Math.random()-.5)*44,sy=py+24+Math.random()*22;x.beginPath();x.arc(sx,sy,2+Math.random()*3,0,7);x.fill()}}
+ if(purple){x.fillStyle='#c77dff';x.font='bold 17px system-ui';x.textAlign='center';x.fillText('STEERING FLIPPED!',W/2,64)}
+ for(let p of S.parts){x.globalAlpha=1-p.t/.6;x.fillStyle=p.col;x.fillRect(p.x-4,p.y-3,8,6);x.globalAlpha=1}
+ for(let p of S.popups){x.globalAlpha=1-p.t/.95;x.fillStyle=p.col;x.font='bold 19px system-ui';x.textAlign='center';x.fillText(p.txt,p.x,p.y-p.t*34);x.globalAlpha=1}
+ x.restore();
+ if(S.state==='over'){x.fillStyle='rgba(0,0,0,.78)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.textAlign='center';x.font='bold 26px system-ui';x.fillText('GAME OVER',W/2,240);x.font='17px system-ui';x.fillText(S.overLine,W/2,276);x.font='bold 21px system-ui';x.fillText('⭐ '+S.score+' — '+rank(S.score),W/2,316);x.font='15px system-ui';x.fillText('Best: '+(localStorage.getItem(KEY)||0),W/2,346);x.fillText('Tap START to retry',W/2,382);
+ x.fillStyle='#0f172a';x.beginPath();x.ellipse(W/2,168,30,22,0,0,7);x.fill();face(W/2,160,14,'dizzy')}}
+function loop(ts){let dt=Math.min(.033,(ts-last)/1000||0);last=ts;step(dt);draw();requestAnimationFrame(loop)}
+function setP(e){let r=cv.getBoundingClientRect();let cx=(e.touches?e.touches[0].clientX:e.clientX);pointerX=(cx-r.left)/r.width*W}
+cv.addEventListener('pointermove',setP);cv.addEventListener('pointerdown',setP);cv.addEventListener('pointerup',()=>pointerX=null);cv.addEventListener('pointerleave',()=>pointerX=null);
+document.addEventListener('keydown',e=>{if(e.code==='ArrowLeft')keys.left=true;if(e.code==='ArrowRight')keys.right=true;if(e.code==='Space'){e.preventDefault();if(!S||S.state==='over')newGame()}});
+document.addEventListener('keyup',e=>{if(e.code==='ArrowLeft')keys.left=false;if(e.code==='ArrowRight')keys.right=false});
+document.getElementById('btn').onclick=()=>{newGame();beep(520,.07)};
+let shareBtn=document.createElement('button');shareBtn.textContent='📋 COPY RESULT';shareBtn.onclick=()=>{if(!S)return;let txt='I scored '+S.score+' ('+rank(S.score)+') in PENGUIN CAN\'T BRAKE! He never stopped sliding. Play: https://tuannx.github.io/daily-mini-games/games/penguin-cant-brake.html';(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).catch(()=>{});shareBtn.textContent='COPIED!'};document.body.insertBefore(shareBtn,document.querySelector('p'));
+requestAnimationFrame(loop);
+</script></body></html>
