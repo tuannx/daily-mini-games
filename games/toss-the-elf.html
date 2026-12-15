@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>TOSS THE ELF! — Day 76</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
+h1{font-size:22px;color:#7CFC98;text-shadow:0 0 14px #166534;letter-spacing:1px}
+.hook{color:#ffd93d;font-size:13px;margin:4px 0 8px}
+#wrap{position:relative;width:min(94vw,420px)}
+canvas{width:100%;display:block;background:#0d1b3e;border:2px solid #7CFC98;border-radius:14px;touch-action:none}
+button{background:#ff3860;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:15px;cursor:pointer;margin-top:8px}
+#hud{display:flex;gap:12px;font-weight:700;margin:6px 0;font-size:15px;flex-wrap:wrap;justify-content:center}
+a{color:#7CFC98}
+</style></head><body>
+<h1>🧝 TOSS THE ELF!</h1><div class="hook">Hold, release — the elf flies!</div>
+<div id="hud"><span id="sc">⭐ 0</span><span id="tm">⏱ 60</span><span id="cb"></span></div>
+<div id="wrap"><canvas id="c" width="420" height="640"></canvas></div>
+<button id="btn">▶ START / RESTART</button>
+<p style="margin-top:8px;font-size:13px"><a href="../index.html">← All games</a></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const W=420,H=640,KEY='toss-elf-best',SKIN='toss-elf-goldhat';
+let S=null,last=0,AC=null,holding=false;
+function beep(f,d=.07,type='square',v=.05){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();let o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function rank(s){return s>=600?'ELF AERONAUT':s>=420?'CHIMNEY SNIPER':s>=260?'ROOF REGULAR':s>=120?'CERTIFIED TOSSER':'PUDDLE ELF'}
+function newGame(){S={t:0,time:60,score:0,combo:0,state:'play',angle:.9,angDir:1,power:0,charging:false,elf:null,ready:true,bounces:0,popups:[],parts:[],clouds:[],birds:[],birdT:5,goldT:13,gold:null,wind:40,windT:0,lies:false,sneezeT:9,sneezeWarn:0,sneezeGust:0,chim:{x:300,y:300,vx:0},roofs:[{x:210,y:352,w:150},{x:250,y:252,w:140},{x:180,y:452,w:170}],nearDone:false,overLine:'',shake:0,armT:0};
+for(let i=0;i<5;i++)S.clouds.push({x:Math.random()*W,y:36+Math.random()*150,s:14+Math.random()*16,ph:Math.random()*6});
+placeChimney(true)}
+function placeChimney(first){let r=S.roofs[Math.floor(Math.random()*S.roofs.length)];S.chim.x=r.x+30+Math.random()*(r.w-Math.min(60,r.w-30));S.chim.y=r.y;S.chim.vx=(Math.random()<.5?-1:1)*(S&&S.t>12?55:0);S.nearDone=false}
+function popup(txt,px,py,col){S.popups.push({txt,x:px,y:py,t:0,col:col||'#ffd93d'})}
+function burst(px,py,col,n){for(let i=0;i<(n||12);i++)S.parts.push({x:px,y:py,vx:(Math.random()-.5)*320,vy:(Math.random()-.5)*320-60,t:0,col})}
+function launch(){let p=280+S.power*520;S.elf={x:62,y:548,vx:Math.cos(S.angle)*p,vy:-Math.sin(S.angle)*p,rot:0,spin:0,face:'scared'};S.ready=false;S.bounces=0;S.armT=.35;beep(300+S.power*300,.09,'square')}
+function resetElf(){S.elf=null;S.ready=true;S.power=0;S.charging=false}
+function splat(px,py){S.combo=0;popup('SPLAT!',px,py-20,'#ff3860');burst(px,py,'#fff',16);S.shake=9;beep(110,.22,'sawtooth');S.parts.push({x:px,y:py,vx:0,vy:0,t:0,col:'#7CFC98',splat:true});resetElf()}
+function scoreHit(gold){S.combo++;let mult=1+Math.floor(S.combo/5);let pts=(gold?50:20)*mult;S.score+=pts;popup((gold?'GOLD! +':'IN! +')+pts,S.chim.x,S.chim.y-84,'#ffd93d');burst(S.chim.x,S.chim.y-40,gold?'#ffd93d':'#7CFC98',20);beep(gold?990:660,.1,'square');if(gold)S.gold=null;placeChimney();resetElf()}
+function gameOver(){if(!S||S.state==='over')return;S.state='over';let lines=['The elf has unionized. Against you.','He landed. In a puddle. Twice.','HR has questions about this job.','The chimneys saw everything.'];S.overLine=S.time<=0?'Shift over. The elf wants overtime.':lines[Math.floor(Math.random()*lines.length)];let b=+localStorage.getItem(KEY)||0;if(S.score>b)localStorage.setItem(KEY,S.score);if(S.score>=300)localStorage.setItem(SKIN,'1');beep(90,.4,'sawtooth')}
+function step(dt){if(!S)return;S.t+=dt;let t=S.t;
+ for(let p of S.parts){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt}S.parts=S.parts.filter(p=>p.t<.7);
+ for(let p of S.popups)p.t+=dt;S.popups=S.popups.filter(p=>p.t<.95);
+ // clouds drift in the REAL wind direction — the honest tell when the arrow lies (L9)
+ for(let cl of S.clouds){cl.ph+=dt*3;cl.x+=(S.wind*.45+(S.sneezeGust>0?130:0))*dt;if(cl.x>W+30)cl.x=-30;if(cl.x<-30)cl.x=W+30}
+ if(S.state!=='play')return;
+ S.time-=dt;if(S.time<=0){S.time=0;gameOver();return}
+ if(S.armT>0)S.armT-=dt;
+ // wind changes every 5s
+ S.windT-=dt;if(S.windT<=0){S.windT=5;S.wind=(Math.random()*2-1)*130}
+ if(t>25&&!S.lies){S.lies=true;popup('THE WIND LIES NOW!',W/2,120,'#c77dff');beep(180,.25,'sawtooth')}
+ // Santa sneeze from 40s: 1s inflate warning (Santa object itself), then a 1.4s gust
+ if(t>40){if(S.sneezeGust>0)S.sneezeGust-=dt;else if(S.sneezeWarn>0){S.sneezeWarn-=dt;if(S.sneezeWarn<=0){S.sneezeGust=1.4;popup('ACHOO! GUST!',330,86,'#7dd3fc');beep(340,.16,'sawtooth');burst(320,70,'#e0f2fe',12)}}else{S.sneezeT-=dt;if(S.sneezeT<=0){S.sneezeT=7;S.sneezeWarn=1}}}
+ // chimneys start MOVING at 12s (twist 1)
+ if(t>12&&S.chim.vx===0)S.chim.vx=55;
+ if(S.chim.vx!==0){S.chim.x+=S.chim.vx*dt*(t>40?1.6:1);let r=S.roofs.reduce((a,b)=>Math.abs(b.y-S.chim.y)<Math.abs(a.y-S.chim.y)?b:a,S.roofs[0]);if(S.chim.x<r.x+22){S.chim.x=r.x+22;S.chim.vx=Math.abs(S.chim.vx)}if(S.chim.x>r.x+r.w-22){S.chim.x=r.x+r.w-22;S.chim.vx=-Math.abs(S.chim.vx)}}
+ // golden chimney: rare, fast-moving, on the highest roof
+ S.goldT-=dt;if(S.goldT<=0&&!S.gold){S.goldT=15;S.gold={x:260,y:252,vx:95,t:8};popup('GOLD CHIMNEY!',W/2,120,'#ffd93d')}
+ if(S.gold){S.gold.t-=dt;S.gold.x+=S.gold.vx*dt;if(S.gold.x<262||S.gold.x>378)S.gold.vx*=-1;if(S.gold.t<=0)S.gold=null}
+ // angry birds cross the sky
+ S.birdT-=dt;if(S.birdT<=0){S.birdT=4.5+Math.random()*3;let dir=Math.random()<.5?1:-1;S.birds.push({x:dir>0?-30:W+30,y:90+Math.random()*180,vx:dir*(110+Math.random()*70),ph:Math.random()*6})}
+ for(let b of S.birds){b.ph+=dt*8;b.x+=b.vx*dt}S.birds=S.birds.filter(b=>b.x>-40&&b.x<W+40);
+ // aiming: angle sweeps on its own, hold to charge, release to launch
+ if(S.ready){S.angle+=S.angDir*dt*1.15;if(S.angle>1.35){S.angle=1.35;S.angDir=-1}if(S.angle<.5){S.angle=.5;S.angDir=1}
+  if(holding){S.charging=true;S.power=Math.min(1,S.power+dt/1.1)}}
+ // elf flight
+ if(S.elf){let e=S.elf;let windAcc=S.wind+(S.sneezeGust>0?300:0);e.vx+=windAcc*dt;e.vy+=900*dt;e.x+=e.vx*dt;e.y+=e.vy*dt;e.rot+=dt*(e.spin?9:3);
+  // bird collision knocks the elf spinning
+  for(let b of S.birds){if(Math.hypot(b.x-e.x,b.y-e.y)<30&&!e.spin){e.spin=1;e.vx*=.35;S.combo=0;popup('BIRD TAX!',e.x,e.y-26,'#ff3860');beep(140,.18,'sawtooth');burst(e.x,e.y,'#ff3860',10)}}
+  // chimney scoring: falling into the glowing opening
+  let targets=[{c:S.chim,gold:false}];if(S.gold)targets.push({c:S.gold,gold:true});
+  let hit=false;for(let tg of targets){if(e.vy>0&&Math.abs(e.x-tg.c.x)<24&&e.y>tg.c.y-58&&e.y<tg.c.y-28){scoreHit(tg.gold);hit=true;break}}
+  if(!hit){
+   // near miss once per flight
+   if(!S.nearDone&&Math.hypot(e.x-S.chim.x,e.y-(S.chim.y-46))<56&&Math.hypot(e.x-S.chim.x,e.y-(S.chim.y-46))>=24){S.nearDone=true;S.score+=5;popup('SO CLOSE! +5',e.x,e.y-28,'#7CFC98')}
+   // roof bounce once, ground = splat
+   for(let r of S.roofs){if(e.vy>0&&e.x>r.x&&e.x<r.x+r.w&&e.y>r.y-6&&e.y<r.y+16){if(S.bounces<1){S.bounces++;e.vy*=-.45;e.vx*=.8;e.face='dizzy';popup('BOING!',e.x,e.y-24,'#7dd3fc');beep(240,.08,'square')}else{e.y=r.y;splat(e.x,r.y);hit=true}break}}
+   if(!hit&&e.y>=H-26){splat(e.x,H-22)}
+   if(!hit&&S.elf&&(e.x<-30||e.x>W+30)){popup('HE LEFT. FOREVER.',W/2,200,'#ff3860');S.combo=0;resetElf()}
+  }
+ }
+ if(S.shake>0)S.shake-=dt*24;
+ document.getElementById('sc').textContent='⭐ '+S.score;document.getElementById('tm').textContent='⏱ '+Math.ceil(S.time);document.getElementById('cb').textContent=S.combo>=2?'🔥 x'+S.combo:''}
+function face(cx,cy,r,expr){x.fillStyle='#fff';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.17,0,7);x.arc(cx+r*.35,cy-r*.2,r*.17,0,7);x.fill();x.fillStyle='#111';x.beginPath();x.arc(cx-r*.35,cy-r*.2,r*.08,0,7);x.arc(cx+r*.35,cy-r*.2,r*.08,0,7);x.fill();x.strokeStyle='#111';x.lineWidth=2;x.beginPath();if(expr==='angry'){x.moveTo(cx-r*.4,cy+r*.42);x.lineTo(cx+r*.4,cy+r*.42);x.moveTo(cx-r*.55,cy-r*.55);x.lineTo(cx-r*.18,cy-r*.3);x.moveTo(cx+r*.55,cy-r*.55);x.lineTo(cx+r*.18,cy-r*.3)}else if(expr==='wow'||expr==='scared'){x.arc(cx,cy+r*.3,r*.22,0,7)}else if(expr==='dizzy'){x.moveTo(cx-r*.3,cy+r*.35);x.lineTo(cx+r*.3,cy+r*.2)}else{x.arc(cx,cy+r*.08,r*.36,0,Math.PI)}x.stroke()}
+function drawElf(cx,cy,rot,fc){x.save();x.translate(cx,cy);x.rotate(rot);let gold=localStorage.getItem(SKIN)==='1';x.fillStyle='#16a34a';x.beginPath();x.ellipse(0,4,11,14,0,0,7);x.fill();x.fillStyle='#fcd9b8';x.beginPath();x.arc(0,-12,10,0,7);x.fill();x.fillStyle=gold?'#ffd93d':'#dc2626';x.beginPath();x.moveTo(-10,-16);x.lineTo(12,-20);x.lineTo(-4,-24);x.closePath();x.fill();face(0,-12,8,fc||'happy');x.fillStyle='#fcd9b8';x.beginPath();x.ellipse(-14,2,4,8,-.6,0,7);x.ellipse(14,2,4,8,.6,0,7);x.fill();x.restore()}
+function drawChimney(c,gold){x.save();x.translate(c.x,c.y);let pulse=1+Math.sin(S.t*6)*.06;x.scale(pulse,pulse);x.shadowColor=gold?'#ffd93d':'#7CFC98';x.shadowBlur=20;x.fillStyle=gold?'#b45309':'#9a3412';x.fillRect(-20,-52,40,52);x.fillStyle=gold?'#ffd93d':'#7f1d1d';x.fillRect(-24,-58,48,10);x.shadowBlur=0;x.fillStyle='#111';x.fillRect(-16,-56,32,6);x.fillStyle='rgba(255,255,255,.85)';let sy=-66-Math.sin(S.t*3)*4;x.beginPath();x.arc(-6,sy,6,0,7);x.arc(5,sy-5,8,0,7);x.fill();face(0,-26,13,gold?'wow':'happy');x.restore()}
+function draw(){x.clearRect(0,0,W,H);if(!S){x.fillStyle='#fff';x.font='bold 22px system-ui';x.textAlign='center';x.fillText('TAP START!',W/2,H/2);return}
+ x.fillStyle='#0d1b3e';x.fillRect(0,0,W,H);
+ let shx=S.shake>0?(Math.random()-.5)*S.shake:0;x.save();x.translate(shx,0);
+ // wind banner — after 25s the ARROW ITSELF stays purple + upside-down the whole game (L9 persistent visual on the object), while clouds keep telling the truth
+ let dispWind=S.lies?-S.wind:S.wind;x.fillStyle=S.lies?'rgba(88,28,135,.85)':'rgba(15,23,42,.8)';x.fillRect(8,8,168,30);x.fillStyle=S.lies?'#c77dff':'#7dd3fc';x.font='bold 14px system-ui';x.textAlign='left';x.save();x.translate(22,23);if(S.lies)x.rotate(Math.PI);x.fillText(dispWind>=0?'➜':'⬅',-8,5);x.restore();x.fillText('WIND '+Math.abs(Math.round(dispWind/10)),42,27);if(S.lies)x.fillText('LIES!',128,27);
+ // clouds (background objects that drift with the REAL wind)
+ for(let cl of S.clouds){x.fillStyle='rgba(226,232,240,.9)';x.beginPath();x.arc(cl.x,cl.y,cl.s,0,7);x.arc(cl.x+cl.s*.8,cl.y+3,cl.s*.7,0,7);x.fill();face(cl.x,cl.y-2,cl.s*.55,'happy')}
+ // Santa bystander — inflates for 1s before every sneeze (warning lives on the object)
+ let santaScale=S.sneezeWarn>0?1.3:1;x.save();x.translate(352,58);x.scale(santaScale,santaScale);x.fillStyle='#dc2626';x.beginPath();x.arc(0,6,17,0,7);x.fill();x.fillStyle='#fcd9b8';x.beginPath();x.arc(0,-10,12,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(0,-2,9,0,Math.PI);x.fill();x.fillStyle='#dc2626';x.beginPath();x.arc(0,-20,8,Math.PI,0);x.fill();face(0,-10,9,S.sneezeWarn>0?'wow':'happy');x.restore();
+ // roofs
+ for(let r of S.roofs){x.fillStyle='#334155';x.fillRect(r.x,r.y,r.w,14);x.fillStyle='#f8fafc';x.fillRect(r.x,r.y-4,r.w,6);x.fillStyle='#1e293b';x.fillRect(r.x+8,r.y+14,10,H-r.y-40);x.fillRect(r.x+r.w-18,r.y+14,10,H-r.y-40)}
+ drawChimney(S.chim,false);if(S.gold)drawChimney(S.gold,true);
+ // birds
+ for(let b of S.birds){x.save();x.translate(b.x,b.y);x.scale(b.vx>0?1:-1,1);x.fillStyle='#ef4444';x.beginPath();x.ellipse(0,0,17,11,0,0,7);x.fill();x.fillStyle='#f8fafc';x.beginPath();x.ellipse(-3,-10-Math.sin(b.ph)*4,12,5,-.5,0,7);x.fill();face(4,-1,8,'angry');x.fillStyle='#f59e0b';x.beginPath();x.moveTo(16,-2);x.lineTo(24,1);x.lineTo(16,4);x.closePath();x.fill();x.restore()}
+ // ground snow
+ x.fillStyle='#e2e8f0';x.fillRect(0,H-22,W,22);
+ // catapult + aim + power
+ x.save();x.translate(62,560);x.fillStyle='#92400e';x.fillRect(-26,26,52,10);x.beginPath();x.arc(-16,30,10,0,7);x.arc(16,30,10,0,7);x.fill();x.strokeStyle='#d6a05a';x.lineWidth=6;x.beginPath();x.moveTo(0,28);let armA=S.armT>0?-2.2:-.9;x.lineTo(Math.cos(armA)*34,28+Math.sin(armA)*34);x.stroke();x.restore();
+ if(S.ready){let ex=62+Math.cos(S.angle)*46,ey=560-Math.sin(S.angle)*46;x.strokeStyle='rgba(255,217,61,.75)';x.setLineDash([5,6]);x.lineWidth=3;x.beginPath();x.moveTo(62,548);x.lineTo(62+Math.cos(S.angle)*120,548-Math.sin(S.angle)*120);x.stroke();x.setLineDash([]);
+  drawElf(62,536,0,'happy');
+  if(S.charging){x.fillStyle='#1e293b';x.fillRect(14,486,96,13);x.fillStyle=S.power>.85?'#ff3860':'#ffd93d';x.fillRect(16,488,92*S.power,9);x.fillStyle='#fff';x.font='bold 11px system-ui';x.textAlign='left';x.fillText('POWER',14,480)}}
+ if(S.elf)drawElf(S.elf.x,S.elf.y,S.elf.rot,S.elf.face);
+ for(let p of S.parts){x.globalAlpha=Math.max(0,1-p.t/.7);x.fillStyle=p.col;if(p.splat){x.beginPath();x.ellipse(p.x,H-20,20,6,0,0,7);x.fill()}else x.fillRect(p.x-4,p.y-3,8,6);x.globalAlpha=1}
+ for(let p of S.popups){x.globalAlpha=1-p.t/.95;x.fillStyle=p.col;x.font='bold 19px system-ui';x.textAlign='center';x.fillText(p.txt,p.x,p.y-p.t*34);x.globalAlpha=1}
+ x.restore();
+ if(S.state==='over'){x.fillStyle='rgba(0,0,0,.78)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.textAlign='center';x.font='bold 26px system-ui';x.fillText('GAME OVER',W/2,240);x.font='17px system-ui';x.fillText(S.overLine,W/2,276);x.font='bold 21px system-ui';x.fillText('⭐ '+S.score+' — '+rank(S.score),W/2,316);x.font='15px system-ui';x.fillText('Best: '+(localStorage.getItem(KEY)||0),W/2,346);x.fillText('Tap START to retry',W/2,382);drawElf(W/2,170,2.6,'dizzy')}}
+function loop(ts){let dt=Math.min(.033,(ts-last)/1000||0);last=ts;step(dt);draw();requestAnimationFrame(loop)}
+function down(e){e.preventDefault();holding=true}
+function up(){if(holding&&S&&S.state==='play'&&S.ready&&S.charging){launch()}holding=false;if(S)S.charging=false}
+cv.addEventListener('pointerdown',down);window.addEventListener('pointerup',up);
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!S||S.state==='over'){newGame();return}holding=true}});
+document.addEventListener('keyup',e=>{if(e.code==='Space'){e.preventDefault();up()}});
+document.getElementById('btn').onclick=()=>{newGame();beep(520,.07)};
+let shareBtn=document.createElement('button');shareBtn.textContent='📋 COPY RESULT';shareBtn.onclick=()=>{if(!S)return;let txt='I scored '+S.score+' ('+rank(S.score)+') in TOSS THE ELF! The wind lied. The elf flew anyway. Play: https://tuannx.github.io/daily-mini-games/games/toss-the-elf.html';(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).catch(()=>{});shareBtn.textContent='COPIED!'};document.body.insertBefore(shareBtn,document.querySelector('p'));
+requestAnimationFrame(loop);
+</script></body></html>

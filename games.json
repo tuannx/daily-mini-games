@@ -672,5 +672,14 @@
   "mechanic": "Brakeless belly-slide dodger (steering flips on black ice)",
   "tagline": "No brakes. Only fish. At 25s the black ice flips your steering — and the penguin.",
   "title": "PENGUIN CAN'T BRAKE!"
+ },
+ {
+  "date": "2026-12-15",
+  "day": 76,
+  "emoji": "🧝",
+  "file": "games/toss-the-elf.html",
+  "mechanic": "Hold-release elf launcher (wind lies, moving chimneys, Santa sneeze gusts)",
+  "tagline": "Hold, release, elf flies. The chimneys move. The wind lies. Sorry, elf.",
+  "title": "TOSS THE ELF!"
  }
 ]
