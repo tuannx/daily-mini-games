@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>MY MAGNET IS GREEDY! — Day 77</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{background:#050914;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Segoe UI',system-ui,sans-serif;color:#e8f6ff;overflow:hidden}
+  h1{font-size:clamp(18px,5vw,26px);letter-spacing:1px;color:#ff5d7a;text-shadow:0 0 14px #ff5d7a88;margin:8px 0 2px;text-align:center}
+  .hook{font-size:13px;color:#9be7ff;margin-bottom:6px;text-align:center}
+  #wrap{position:relative;width:min(94vw,420px)}
+  canvas{width:100%;display:block;border:2px solid #2de2ff;border-radius:14px;background:#07263b;box-shadow:0 0 24px #2de2ff44;touch-action:none}
+  #hud{display:flex;justify-content:space-between;width:min(94vw,420px);padding:6px 2px;font-weight:700;font-size:15px}
+  #hud .combo{color:#ffd94d}
+  #pop{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);font-size:30px;font-weight:900;color:#ffd94d;text-shadow:0 2px 0 #000,0 0 16px #ffd94d99;opacity:0;pointer-events:none;white-space:nowrap}
+  .btn{background:#ff5d7a;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px;box-shadow:0 0 12px #ff5d7a66}
+  .btn.alt{background:#123c5c;color:#9be7ff;border:1px solid #2de2ff}
+  #over{display:none;text-align:center;margin-top:6px;max-width:420px;padding:0 10px}
+  #over .line{font-size:17px;font-weight:700;margin:4px 0}
+  #over .rank{color:#ffd94d;font-size:15px}
+  .tiny{font-size:11px;color:#7fa8c0;margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<h1>🧲 MY MAGNET IS GREEDY!</h1>
+<div class="hook">It grabs gold. It grabs bombs.</div>
+<div id="hud"><span id="score">⭐ 0</span><span class="combo" id="combo"></span><span id="hearts">❤️❤️❤️</span><span id="time">⏱ 60</span></div>
+<div id="wrap">
+  <canvas id="cv" width="420" height="600"></canvas>
+  <div id="pop"></div>
+</div>
+<div id="over">
+  <div class="line" id="overLine"></div>
+  <div class="rank" id="rankLine"></div>
+  <button class="btn" id="againBtn">ONE MORE TRY</button>
+  <button class="btn alt" id="copyBtn">📋 COPY RESULT</button>
+</div>
+<button class="btn" id="startBtn">▶ DIVE!</button>
+<div class="tiny">Drag / move mouse / ← → ↑ ↓ · Best: <span id="best">0</span></div>
+<script>
+"use strict";
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=420,H=600;
+const $=id=>document.getElementById(id);
+const popEl=$('pop'),scoreEl=$('score'),comboEl=$('combo'),heartsEl=$('hearts'),timeEl=$('time');
+let AC=null;function beep(f,d,type){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=type||'square';o.frequency.value=f;g.gain.setValueAtTime(.06,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+(d||.08));o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+(d||.08));}catch(e){}}
+let best=+(localStorage.getItem('magnetGreedyBest')||0);
+let skinGold=localStorage.getItem('magnetGreedySkin')==='gold';
+$('best').textContent=best;
+const FAILS=["The magnet filed for bankruptcy. 💥","It grabbed a bomb. Again. Classic.","Greed: 100%. Survival: 0%.","The crown watched. It judged.","Somewhere, a boot is laughing."];
+const RANKS=[[0,"🧲 Rusty Beginner"],[120,"🥉 Junk Collector"],[250,"🥈 Treasure Gremlin"],[400,"🥇 Magnet Menace"],[600,"👑 CANAL LEGEND"]];
+const S={mode:'menu',t:0,elapsed:0,score:0,combo:0,hearts:3,flipT:0,flipped:false,crownT:14,shake:0,flash:0};
+const M={x:W/2,y:300,tx:W/2,ty:300,squash:0,faceT:0};
+let items=[],fish=[],bubbles=[],parts=[];
+function radius(){let r=52;if(S.elapsed>=25)r+=Math.min(48,S.combo*4);return r;}
+function spawnItem(){
+  const r=Math.random();
+  let kind;
+  if(r<0.42)kind='orn';else if(r<0.62)kind='coin';else if(r<0.83)kind='bomb';else kind='boot';
+  items.push({kind,x:20+Math.random()*(W-40),y:H+30,vy:-(55+Math.random()*45),vx:(Math.random()-.5)*20,ph:Math.random()*6.28,stuck:0,nearDone:false,hit:false});
+}
+function spawnCrown(){items.push({kind:'crown',x:Math.random()<.5?30:W-30,y:H*0.55+Math.random()*80,vy:-14,vx:0,ph:0,stuck:0,nearDone:false,hit:false,life:7});}
+function spawnFish(){fish.push({x:Math.random()<.5?-30:W+30,y:80+Math.random()*(H-160),vx:0,ph:Math.random()*6.28});const f=fish[fish.length-1];f.vx=(f.x<0?1:-1)*(18+Math.random()*22);}
+function burst(x,y,c,n){for(let i=0;i<(n||10);i++)parts.push({x,y,vx:(Math.random()-.5)*220,vy:(Math.random()-.5)*220,l:.5,c});}
+let lastSpawn=0;
+function reset(){S.mode='play';S.t=0;S.elapsed=0;S.score=0;S.combo=0;S.hearts=3;S.flipT=0;S.flipped=false;S.crownT=14;S.shake=0;S.flash=0;items=[];parts=[];lastSpawn=0;M.x=W/2;M.y=300;M.tx=W/2;M.ty=300;$('over').style.display='none';$('startBtn').style.display='none';}
+function popup(txt,color){popEl.textContent=txt;if(color)popEl.style.color=color;popEl.style.transition='none';popEl.style.opacity=1;popEl.style.transform='translate(-50%,-50%) scale(1.25)';requestAnimationFrame(()=>{popEl.style.transition='all .7s';popEl.style.opacity=0;popEl.style.transform='translate(-50%,-90%) scale(1)';});}
+function gameOver(win){
+  S.mode='over';best=Math.max(best,S.score);localStorage.setItem('magnetGreedyBest',best);$('best').textContent=best;
+  if(S.score>=300&&!skinGold){skinGold=true;localStorage.setItem('magnetGreedySkin','gold');}
+  $('overLine').textContent=win?('⏰ TIME! You hauled ⭐'+S.score):FAILS[Math.floor(Math.random()*FAILS.length)]+' ⭐'+S.score;
+  let rk=RANKS[0][1];for(const[th,nm]of RANKS)if(S.score>=th)rk=nm;
+  $('rankLine').textContent='Rank: '+rk+(skinGold?' · 🧲 Golden magnet unlocked!':'');
+  $('over').style.display='block';$('startBtn').style.display='none';
+  S.finalText='I scored '+S.score+' in MY MAGNET IS GREEDY! ('+rk+') — it grabs gold, it grabs bombs. 🧲 https://tuannx.github.io/daily-mini-games/games/my-magnet-is-greedy.html';
+}
+function hitHazard(it){
+  it.hit=true;S.hearts--;S.combo=0;S.shake=14;S.flash=8;M.faceT=1.2;burst(it.x,it.y,'#ff5d5d',16);beep(110,.25,'sawtooth');popup('OUCH!','#ff7a7a');
+  heartsEl.textContent='❤️'.repeat(Math.max(0,S.hearts))||'💔';
+  if(S.hearts<=0){burst(M.x,M.y,'#ffd94d',30);gameOver(false);}
+}
+function collect(it){
+  it.hit=true;S.combo++;
+  const mult=1+Math.floor(S.combo/6);
+  let pts=it.kind==='coin'?10:it.kind==='crown'?50:20;pts*=mult;
+  S.score+=pts;M.squash=1;burst(it.x,it.y,it.kind==='crown'?'#ffd94d':'#7dffcb',it.kind==='crown'?18:8);
+  beep(it.kind==='crown'?880:520+S.combo*22,.07);
+  if(it.kind==='crown')popup('CROWN +'+pts+'!');
+  else if(S.combo>0&&S.combo%6===0)popup('COMBO x'+mult+'!');
+  scoreEl.textContent='⭐ '+S.score;comboEl.textContent=S.combo>1?('🔥 x'+(1+Math.floor(S.combo/6))+' streak '+S.combo):'';
+}
+function update(dt){
+  if(S.mode!=='play')return;
+  S.elapsed+=dt;S.t+=dt;
+  const left=60-S.elapsed;timeEl.textContent='⏱ '+Math.max(0,Math.ceil(left));
+  if(left<=0){gameOver(true);return;}
+  // polarity flips from 12s: 9s normal / 4s flipped
+  if(S.elapsed>=12){S.flipT+=dt;const cyc=S.flipT%13;const nf=cyc>9;if(nf&&!S.flipped){popup('POLARITY FLIP!','#d98cff');beep(180,.2,'sawtooth');}S.flipped=nf;}
+  // magnet follows target
+  const drift=S.elapsed>=40?Math.sin(S.t*2.1)*22:0;
+  M.x+=(M.tx+drift-M.x)*Math.min(1,dt*10);M.y+=(M.ty-M.y)*Math.min(1,dt*10);
+  M.squash=Math.max(0,M.squash-dt*5);M.faceT=Math.max(0,M.faceT-dt);
+  if(Math.random()<dt*0.9)spawnFish();
+  if(Math.random()<dt*2.2)bubbles.push({x:Math.random()*W,y:H+8,vy:-(24+Math.random()*30),r:2+Math.random()*4});
+  lastSpawn-=dt;const rate=S.elapsed>=40?0.42:0.6;
+  if(lastSpawn<=0){spawnItem();lastSpawn=rate*(0.7+Math.random()*0.6);}
+  S.crownT-=dt;if(S.crownT<=0){spawnCrown();S.crownT=16+Math.random()*6;}
+  const R=radius(),speedMul=S.elapsed>=40?1.5:1;
+  items=items.filter(it=>!it.hit&&it.y>-50&&it.y<H+60&&(it.kind!=='crown'||(it.life-=dt)>0));
+  for(const it of items){
+    it.ph+=dt*4;
+    const dx=M.x-it.x,dy=M.y-it.y,d=Math.hypot(dx,dy)||1;
+    const isTreasure=(it.kind==='orn'||it.kind==='coin'||it.kind==='crown');
+    if(it.kind==='crown'){ // flees the magnet
+      it.x+=(-dx/d)*(d<130?70:6)*dt+Math.sin(it.ph)*20*dt;it.y+=Math.cos(it.ph*0.7)*14*dt;
+      it.x=Math.max(18,Math.min(W-18,it.x));it.y=Math.max(90,Math.min(H-60,it.y));
+    }else{
+      it.y+=it.vy*speedMul*dt;it.x+=it.vx*dt+Math.sin(it.ph)*8*dt;
+      if(isTreasure){
+        if(!S.flipped&&d<R+26){it.x+=dx/d*260*dt;it.y+=dy/d*260*dt;}
+        else if(S.flipped&&d<R+40){it.x-=dx/d*170*dt;it.y-=dy/d*170*dt;}
+      }else{ // hazards: only attracted while flipped (greedy magnet pulls everything)
+        if(S.flipped&&d<R+50){it.x+=dx/d*300*dt;it.y+=dy/d*300*dt;}
+      }
+    }
+    if(d<(it.kind==='crown'?30:26)){
+      if(isTreasure)collect(it);else hitHazard(it);
+    }else if(!isTreasure&&!it.nearDone&&d<58){it.nearDone=true;S.score+=5;scoreEl.textContent='⭐ '+S.score;popup('SO CLOSE! +5','#9be7ff');beep(740,.05);}
+  }
+  fish=fish.filter(f=>f.x>-50&&f.x<W+50);for(const f of fish){f.x+=f.vx*dt;f.ph+=dt*6;}
+  bubbles=bubbles.filter(b=>(b.y-=b.vy*dt)>-12);
+  parts=parts.filter(p=>(p.l-=dt)>0);for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;}
+  S.shake=Math.max(0,S.shake-dt*30);S.flash=Math.max(0,S.flash-dt*20);
+}
+function drawMagnet(){
+  const sq=1+M.squash*0.25,inv=S.flipped;
+  ctx.save();ctx.translate(M.x,M.y);ctx.scale(sq,2-sq>0?1/Math.sqrt(sq):1);
+  // attraction ring
+  ctx.beginPath();ctx.arc(0,0,radius(),0,6.29);ctx.strokeStyle=inv?'rgba(217,140,255,.35)':'rgba(45,226,255,.28)';ctx.setLineDash([6,8]);ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
+  // cable
+  ctx.beginPath();ctx.moveTo(0,-34);ctx.lineTo(-M.x+W/2,-M.y+18);ctx.strokeStyle='#8fb8cc';ctx.lineWidth=3;ctx.stroke();
+  // horseshoe magnet body
+  ctx.lineWidth=15;ctx.beginPath();ctx.arc(0,-2,22,Math.PI*0.08,Math.PI*0.92,true);
+  ctx.strokeStyle=inv?'#a55eea':(skinGold?'#e8b830':'#e83e5e');ctx.stroke();
+  ctx.fillStyle=inv?'#d98cff':'#dfe9f2';
+  ctx.fillRect(-29,-12,14,20);ctx.fillRect(15,-12,14,20);
+  ctx.fillStyle=inv?'#5e2d91':'#7a8a99';ctx.fillRect(-29,2,14,6);ctx.fillRect(15,2,14,6);
+  // poles labels swap when flipped (persistent state, L9)
+  ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';
+  ctx.fillText(inv?'S':'N',-22,-16);ctx.fillText(inv?'N':'S',22,-16);
+  // face
+  ctx.fillStyle='#12222e';
+  if(M.faceT>0){ctx.font='15px sans-serif';ctx.fillText('😵',0,-14);}
+  else if(inv){ctx.beginPath();ctx.arc(-6,-20,2.4,0,6.29);ctx.arc(6,-20,2.4,0,6.29);ctx.fill();ctx.beginPath();ctx.arc(0,-10,4,0.15*Math.PI,0.85*Math.PI);ctx.fill();}
+  else{ctx.beginPath();ctx.arc(-6,-20,2.4,0,6.29);ctx.arc(6,-20,2.4,0,6.29);ctx.fill();ctx.beginPath();ctx.arc(0,-13,4,0,Math.PI);ctx.fill();}
+  if(inv){ctx.font='13px sans-serif';ctx.fillText('🌀',0,-44);}
+  ctx.restore();
+}
+function drawItem(it){
+  ctx.save();ctx.translate(it.x,it.y);const w=Math.sin(it.ph)*0.12;ctx.rotate(w);
+  if(it.kind==='orn'||it.kind==='coin'){
+    const g=it.kind==='orn'?16:12;
+    ctx.shadowColor='#ffd94d';ctx.shadowBlur=14;
+    ctx.beginPath();ctx.arc(0,0,it.kind==='orn'?12:9,0,6.29);
+    ctx.fillStyle=it.kind==='orn'?(Math.sin(it.ph)>0?'#ff5d7a':'#2de2ff'):'#ffd94d';ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='#12222e';ctx.beginPath();ctx.arc(-3,-2,1.8,0,6.29);ctx.arc(3,-2,1.8,0,6.29);ctx.fill();
+    ctx.beginPath();ctx.arc(0,1,3,0,Math.PI);ctx.fill();
+    if(it.kind==='orn'){ctx.fillStyle='#7dffcb';ctx.fillRect(-2,-17,4,5);}
+  }else if(it.kind==='crown'){
+    ctx.shadowColor='#ffd94d';ctx.shadowBlur=18;ctx.fillStyle='#ffd94d';
+    ctx.beginPath();ctx.moveTo(-15,8);ctx.lineTo(-15,-6);ctx.lineTo(-7,2);ctx.lineTo(0,-10);ctx.lineTo(7,2);ctx.lineTo(15,-6);ctx.lineTo(15,8);ctx.closePath();ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle='#12222e';ctx.font='10px sans-serif';ctx.textAlign='center';ctx.fillText('👀',0,6);
+  }else if(it.kind==='bomb'){
+    const sh=Math.sin(it.ph*3)*1.5;ctx.translate(sh,0);
+    ctx.beginPath();ctx.arc(0,0,13,0,6.29);ctx.fillStyle='#2b2b38';ctx.fill();
+    ctx.strokeStyle='#ff5d5d';ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#8a5a2b';ctx.fillRect(-2,-19,4,7);
+    ctx.fillStyle='#ffd94d';ctx.beginPath();ctx.arc(3,-21,3+Math.sin(it.ph*5)*1.2,0,6.29);ctx.fill();
+    ctx.fillStyle='#ff8a8a';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('😠',0,4);
+  }else{ // boot: angry junk hazard
+    ctx.fillStyle='#8a5a2b';ctx.beginPath();ctx.moveTo(-6,-12);ctx.lineTo(5,-12);ctx.lineTo(5,2);ctx.lineTo(14,6);ctx.lineTo(14,12);ctx.lineTo(-6,12);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#ff5d5d';ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#ffd9d9';ctx.font='10px sans-serif';ctx.textAlign='center';ctx.fillText('😤',0,4);
+  }
+  ctx.restore();
+}
+function draw(){
+  ctx.save();
+  if(S.shake>0)ctx.translate((Math.random()-.5)*S.shake,(Math.random()-.5)*S.shake);
+  const gr=ctx.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#0a3a56');gr.addColorStop(1,'#041626');
+  ctx.fillStyle=gr;ctx.fillRect(-20,-20,W+40,H+40);
+  // boat / crane bar
+  ctx.fillStyle='#5b3a1e';ctx.fillRect(0,0,W,20);ctx.fillStyle='#ffd94d';ctx.font='15px sans-serif';ctx.textAlign='center';ctx.fillText('⛵',W/2,16);
+  // fish (ambient)
+  for(const f of fish){ctx.save();ctx.translate(f.x,f.y+Math.sin(f.ph)*3);ctx.scale(f.vx>0?1:-1,1);ctx.font='17px sans-serif';ctx.textAlign='center';ctx.globalAlpha=.75;ctx.fillText('🐟',0,0);ctx.restore();}
+  ctx.globalAlpha=1;
+  // bubbles
+  ctx.strokeStyle='rgba(155,231,255,.5)';for(const b of bubbles){ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,6.29);ctx.stroke();}
+  for(const it of items)drawItem(it);
+  if(S.mode!=='menu')drawMagnet();
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.l*2);ctx.fillStyle=p.c;ctx.fillRect(p.x-3,p.y-3,6,6);}
+  ctx.globalAlpha=1;
+  if(S.flash>0){ctx.fillStyle='rgba(255,60,60,'+Math.min(.4,S.flash/20)+')';ctx.fillRect(0,0,W,H);}
+  if(S.mode==='menu'){
+    ctx.fillStyle='rgba(3,12,22,.72)';ctx.fillRect(0,0,W,H);
+    ctx.font='52px sans-serif';ctx.textAlign='center';ctx.fillText('🧲',W/2,240);
+    ctx.fillStyle='#e8f6ff';ctx.font='bold 21px sans-serif';ctx.fillText('Steal the glow. Dodge the boom.',W/2,300);
+    ctx.font='15px sans-serif';ctx.fillStyle='#9be7ff';ctx.fillText('At 12s the magnet FLIPS. Trust nothing.',W/2,330);
+  }
+  ctx.restore();
+}
+let lastT=0;
+function loop(ts){const dt=Math.min(.033,(ts-lastT)/1000||0);lastT=ts;update(dt);draw();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+function setTarget(e){const r=cv.getBoundingClientRect();const cx=(e.touches?e.touches[0].clientX:e.clientX);const cy=(e.touches?e.touches[0].clientY:e.clientY);M.tx=(cx-r.left)/r.width*W;M.ty=Math.max(60,Math.min(H-40,(cy-r.top)/r.height*H));}
+cv.addEventListener('pointermove',setTarget);
+cv.addEventListener('pointerdown',e=>{setTarget(e);if(S.mode==='menu')reset();});
+const keys={};
+addEventListener('keydown',e=>{keys[e.key]=true;if(S.mode!=='play'&&(e.key===' '||e.key==='Enter'))reset();});
+addEventListener('keyup',e=>{keys[e.key]=false;});
+setInterval(()=>{if(S.mode!=='play')return;const sp=14;if(keys['ArrowLeft'])M.tx-=sp;if(keys['ArrowRight'])M.tx+=sp;if(keys['ArrowUp'])M.ty-=sp;if(keys['ArrowDown'])M.ty+=sp;M.tx=Math.max(24,Math.min(W-24,M.tx));M.ty=Math.max(60,Math.min(H-40,M.ty));},30);
+$('startBtn').onclick=reset;
+$('againBtn').onclick=reset;
+$('copyBtn').onclick=()=>{const t=S.finalText||'';if(navigator.clipboard)navigator.clipboard.writeText(t);$('copyBtn').textContent='✅ COPIED!';setTimeout(()=>$('copyBtn').textContent='📋 COPY RESULT',1200);};
+</script>
+</body>
+</html>

@@ -681,5 +681,14 @@
   "mechanic": "Hold-release elf launcher (wind lies, moving chimneys, Santa sneeze gusts)",
   "tagline": "Hold, release, elf flies. The chimneys move. The wind lies. Sorry, elf.",
   "title": "TOSS THE ELF!"
+ },
+ {
+  "date": "2026-12-16",
+  "day": 77,
+  "emoji": "🧲",
+  "file": "games/my-magnet-is-greedy.html",
+  "mechanic": "Steer-the-magnet treasure snatcher (polarity flips, greed radius grows with combo)",
+  "tagline": "It grabs gold. It grabs bombs. At 12s it flips — and hunts you with both.",
+  "title": "MY MAGNET IS GREEDY!"
  }
 ]
