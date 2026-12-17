@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SANTA'S STUCK! — Day 78</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{background:#070a1c;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Segoe UI',system-ui,sans-serif;color:#eaf4ff;overflow:hidden}
+  h1{font-size:clamp(18px,5vw,26px);letter-spacing:1px;color:#ff5d5d;text-shadow:0 0 14px #ff5d5d88;margin:8px 0 2px;text-align:center}
+  .hook{font-size:13px;color:#9be7ff;margin-bottom:6px;text-align:center}
+  #wrap{position:relative;width:min(94vw,420px)}
+  canvas{width:100%;display:block;border:2px solid #ffd94d;border-radius:14px;background:#0a1030;box-shadow:0 0 24px #ffd94d33;touch-action:none}
+  #hud{display:flex;justify-content:space-between;width:min(94vw,420px);padding:6px 2px;font-weight:700;font-size:15px}
+  #hud .combo{color:#ffd94d}
+  #pop{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);font-size:29px;font-weight:900;color:#ffd94d;text-shadow:0 2px 0 #000,0 0 16px #ffd94d99;opacity:0;pointer-events:none;white-space:nowrap}
+  .btn{background:#ff5d5d;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px;box-shadow:0 0 12px #ff5d5d66}
+  .btn.alt{background:#14264d;color:#9be7ff;border:1px solid #2de2ff}
+  #over{display:none;text-align:center;margin-top:6px;max-width:420px;padding:0 10px}
+  #over .line{font-size:17px;font-weight:700;margin:4px 0}
+  #over .rank{color:#ffd94d;font-size:15px}
+  .tiny{font-size:11px;color:#7fa8c0;margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<h1>🎅 SANTA'S STUCK!</h1>
+<div class="hook">Hold to pull. Let go when it squeezes.</div>
+<div id="hud"><span id="score">⭐ 0</span><span class="combo" id="combo"></span><span id="hearts">❤️❤️❤️</span><span id="time">⏱ 60</span></div>
+<div id="wrap">
+  <canvas id="cv" width="420" height="600"></canvas>
+  <div id="pop"></div>
+</div>
+<div id="over">
+  <div class="line" id="overLine"></div>
+  <div class="rank" id="rankLine"></div>
+  <button class="btn" id="againBtn">ONE MORE TRY</button>
+  <button class="btn alt" id="copyBtn">📋 COPY RESULT</button>
+</div>
+<button class="btn" id="startBtn">▶ PULL HIM OUT!</button>
+<div class="tiny">Hold mouse / touch / SPACE to pull · Best: <span id="best">0</span></div>
+<script>
+"use strict";
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=420,H=600;
+const $=id=>document.getElementById(id);
+const popEl=$('pop');
+let best=+(localStorage.getItem('santaStuckBest')||0); $('best').textContent=best;
+let goldRope=localStorage.getItem('santaStuckGoldRope')==='1';
+
+// ---------- audio (WebAudio, self-made) ----------
+let AC=null;
+function beep(f,d,type,g){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=type||'square';o.frequency.value=f;v.gain.value=g||0.05;o.connect(v);v.connect(AC.destination);o.start();v.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+(d||0.09));o.stop(AC.currentTime+(d||0.09));}catch(e){}}
+const sPull=()=>{}, sSquish=()=>{beep(140,0.18,'sawtooth',0.07);beep(90,0.22,'sawtooth',0.06);},
+      sPop=()=>{beep(520,0.08,'square',0.06);setTimeout(()=>beep(780,0.1,'square',0.06),70);setTimeout(()=>beep(1040,0.14,'square',0.05),150);},
+      sNear=()=>beep(980,0.07,'square',0.05), sFake=()=>{beep(660,0.07,'triangle',0.06);setTimeout(()=>beep(880,0.09,'triangle',0.06),80);};
+
+// ---------- state ----------
+let S=null;
+function reset(){
+  S={run:false,over:false,t:0,time:60,score:0,combo:0,hearts:3,rescues:0,
+     progress:8,pulling:false,pullHeld:0,
+     chim:'idle',chimT:1.2,fake:false,squishDone:false,nearChecked:false,warnPull:false,
+     flat:0,popT:0,popY:0,golden:false,goldenUsed:false,
+     yankT:5,yank:0,ballT:2.6,balls:[],confetti:[],splats:[],
+     stars:[],snow:[],shake:0,msg:''};
+  for(let i=0;i<40;i++)S.stars.push({x:Math.random()*W,y:Math.random()*300,p:Math.random()*6.28});
+  for(let i=0;i<36;i++)S.snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:14+Math.random()*22});
+}
+reset();
+
+function popup(txt,color){popEl.textContent=txt;popEl.style.color=color||'#ffd94d';popEl.style.opacity=1;popEl.style.transition='none';popEl.style.transform='translate(-50%,-50%) scale(1.25)';requestAnimationFrame(()=>{popEl.style.transition='all .55s';popEl.style.opacity=0;popEl.style.transform='translate(-50%,-90%) scale(1)';});}
+
+function rank(score){return score>=2000?"🏆 Claus-trophobia Cure":score>=1200?"Santa's Physiotherapist":score>=700?"Rooftop Rescuer":score>=300?"Chimney Grease Tech":"Cookie Intern";}
+const overLines=["The chimney wins. It always wins.","Santa is now a permanent roof ornament.","Claus-trophobia: incurable.","He'll deliver from inside the chimney now.","The reindeer are filing a complaint."];
+
+function gameOver(){
+  S.over=true;S.run=false;
+  if(S.score>best){best=S.score;localStorage.setItem('santaStuckBest',best);$('best').textContent=best;}
+  if(S.rescues>=3&&!goldRope){goldRope=true;localStorage.setItem('santaStuckGoldRope','1');}
+  $('overLine').textContent=overLines[Math.floor(Math.random()*overLines.length)]+" ⭐ "+S.score+" · "+S.rescues+" rescued";
+  $('rankLine').textContent="Rank: "+rank(S.score)+(goldRope?" · 🪢 Golden Rope unlocked!":"");
+  $('over').style.display='block';$('startBtn').style.display='none';
+}
+function start(){
+  reset();S.run=true;$('over').style.display='none';$('startBtn').style.display='none';updHud();
+}
+function updHud(){
+  $('score').textContent='⭐ '+S.score;
+  $('combo').textContent=S.combo>1?'🔥 x'+S.combo:'';
+  $('hearts').textContent='❤️'.repeat(S.hearts)+'🖤'.repeat(Math.max(0,3-S.hearts));
+  $('time').textContent='⏱ '+Math.max(0,Math.ceil(S.time));
+}
+
+// ---------- chimney brain ----------
+function chimUpdate(dt){
+  S.chimT-=dt;
+  if(S.chim==='idle'&&S.chimT<=0){
+    S.fake=S.t>=12&&Math.random()<0.35;
+    S.chim='warn';S.chimT=0.5;S.squishDone=false;S.nearChecked=false;S.warnPull=false;
+  }else if(S.chim==='warn'&&S.chimT<=0){
+    if(S.fake){S.chim='laugh';S.chimT=0.75;sFake();}
+    else{S.chim='squeeze';S.chimT=0.9+Math.random()*0.7;}
+  }else if(S.chim==='laugh'&&S.chimT<=0){
+    if(S.pulling){S.combo++;S.score+=25;popup('CALLED IT!','#7dff8a');}
+    S.chim='idle';S.chimT=Math.max(0.9,2.4-S.rescues*0.22-Math.random()*0.9);
+  }else if(S.chim==='squeeze'&&S.chimT<=0){
+    S.chim='idle';S.chimT=Math.max(0.9,2.4-S.rescues*0.22-Math.random()*0.9);
+  }
+  // near-miss: was pulling during the warning, released before the squeeze lands
+  if(S.chim==='warn'&&!S.fake&&!S.nearChecked&&S.chimT<=0.18){
+    S.nearChecked=true;
+    if(!S.pulling&&S.warnPull){S.score+=15;S.warnPull=false;popup('SO CLOSE!');sNear();}
+  }
+  // squish: pulling too long into a real squeeze
+  if(S.chim==='squeeze'&&S.pulling&&!S.squishDone){
+    S.pullHeld+=dt;
+    if(S.pullHeld>0.25){
+      S.squishDone=true;S.hearts--;S.combo=0;S.progress=Math.max(0,S.progress-15);
+      S.flat=0.65;S.shake=0.3;popup('SQUISHED!','#ff5d5d');sSquish();updHud();
+      if(S.hearts<=0){gameOver();return;}
+    }
+  }
+}
+
+function rescue(){
+  const val=(S.golden?300:100)+S.combo*10;
+  S.score+=val;S.rescues++;S.combo++;
+  S.popT=0.85;S.popY=0;popup(S.golden?'GOLDEN SANTA! +'+val:'POP! +'+val,S.golden?'#ffd94d':'#7dff8a');sPop();
+  for(let i=0;i<26;i++)S.confetti.push({x:210,y:250,vx:(Math.random()-0.5)*260,vy:-120-Math.random()*220,g:520,c:['#ff5d5d','#ffd94d','#7dff8a','#2de2ff'][i%4],r:Math.random()*6.28,life:0.9});
+  S.progress=6;S.golden=(S.t>=40&&!S.goldenUsed)?(S.goldenUsed=true,true):(S.rescues%5===4);
+  updHud();
+}
+
+// ---------- update ----------
+let last=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  const dt=Math.min(0.033,(ts-last)/1000||0.016);last=ts;
+  if(S.run&&!S.over){
+    S.t+=dt;S.time-=dt;
+    if(S.time<=0){gameOver();}
+    // pull / slip
+    if(S.pulling&&S.flat<=0&&S.popT<=0){
+      S.progress+=(26+S.rescues*1.4)*dt;
+      if(S.chim==='warn')S.warnPull=true;
+      if(S.chim!=='squeeze')S.pullHeld=0;
+    }else if(S.popT<=0){
+      S.progress=Math.max(0,S.progress-3*dt);
+      if(S.chim!=='squeeze')S.pullHeld=0;
+    }
+    if(S.flat>0)S.flat-=dt;
+    if(S.progress>=100&&S.popT<=0)rescue();
+    chimUpdate(dt);
+    // reindeer yank (from 25s)
+    if(S.t>=25){S.yankT-=dt;
+      if(S.yankT<=0&&S.chim!=='squeeze'&&S.chim!=='warn'){S.yank=0.45;S.yankT=5+Math.random()*2.5;}
+    }
+    if(S.yank>0){S.yank-=dt;S.progress=Math.max(0,S.progress-17*dt);}
+    // elf snowballs (pure gag)
+    S.ballT-=dt;
+    if(S.ballT<=0){S.ballT=3.4+Math.random()*1.8;S.balls.push({x:52,y:392,t:0});}
+    for(const b of S.balls){b.t+=dt*1.5;}
+    S.balls=S.balls.filter(b=>{if(b.t>=1){S.splats.push({t:0.5});return false;}return true;});
+    for(const sp of S.splats)sp.t-=dt;
+    S.splats=S.splats.filter(sp=>sp.t>0);
+    if(S.shake>0)S.shake-=dt;
+    if(Math.floor(S.t*4)!==Math.floor((S.t-dt)*4))updHud();
+  }
+  // ambient anim always
+  for(const c of (S?S.confetti:[])){c.x+=c.vx*dt;c.y+=c.vy*dt;c.vy+=c.g*dt;c.life-=dt;}
+  if(S)S.confetti=S.confetti.filter(c=>c.life>0);
+  draw(ts/1000);
+}
+requestAnimationFrame(loop);
+
+// ---------- drawing ----------
+function face(cx,cy,r,kind){
+  ctx.save();ctx.translate(cx,cy);
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(0,0,r,0,6.29);ctx.fill();
+  ctx.fillStyle='#222';
+  if(kind==='strain'){ // squeezed-shut eyes, wavy mouth
+    ctx.fillRect(-r*0.55,-r*0.25,r*0.34,2.4);ctx.fillRect(r*0.21,-r*0.25,r*0.34,2.4);
+    ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.beginPath();
+    ctx.moveTo(-r*0.4,r*0.42);ctx.quadraticCurveTo(-r*0.2,r*0.22,0,r*0.42);ctx.quadraticCurveTo(r*0.2,r*0.62,r*0.4,r*0.42);ctx.stroke();
+  }else if(kind==='flat'){
+    ctx.font=(r*0.9)+'px serif';ctx.textAlign='center';ctx.fillText('😵',0,r*0.32);
+  }else if(kind==='happy'){
+    ctx.beginPath();ctx.arc(-r*0.32,-r*0.15,r*0.11,0,6.29);ctx.arc(r*0.32,-r*0.15,r*0.11,0,6.29);ctx.fill();
+    ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,r*0.05,r*0.5,0.25,2.9);ctx.stroke();
+  }else{ // worried
+    ctx.beginPath();ctx.arc(-r*0.32,-r*0.15,r*0.11,0,6.29);ctx.arc(r*0.32,-r*0.15,r*0.11,0,6.29);ctx.fill();
+    ctx.beginPath();ctx.arc(0,r*0.55,r*0.22,3.4,6.0);ctx.strokeStyle='#222';ctx.lineWidth=2;ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawSanta(cx,topY,visH,golden,flat,pop){
+  // torso emerges from chimney top; visH = visible height of body below head
+  ctx.save();ctx.translate(cx,topY);
+  if(flat>0)ctx.scale(1.45,0.42);
+  else if(S&&S.pulling)ctx.scale(0.92,1.1+Math.sin(performance.now()/90)*0.03);
+  const suit=golden?'#e8b400':'#e23b3b',trim=golden?'#fff3b0':'#fff';
+  // body
+  ctx.fillStyle=suit;ctx.beginPath();ctx.ellipse(0,visH*0.55,30,visH*0.62,0,0,6.29);ctx.fill();
+  ctx.fillStyle=trim;ctx.fillRect(-4,visH*0.1,8,visH*0.85);
+  ctx.fillStyle='#222';ctx.fillRect(-30,visH*0.52,60,7);
+  ctx.fillStyle='#ffd94d';ctx.fillRect(-6,visH*0.52,12,7);
+  // arms up holding rope
+  ctx.strokeStyle=suit;ctx.lineWidth=9;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-24,visH*0.3);ctx.lineTo(-40,-26);ctx.moveTo(24,visH*0.3);ctx.lineTo(40,-26);ctx.stroke();
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(-40,-28,6,0,6.29);ctx.arc(40,-28,6,0,6.29);ctx.fill();
+  // beard + head
+  ctx.fillStyle=trim;ctx.beginPath();ctx.ellipse(0,-8,20,15,0,0,6.29);ctx.fill();
+  const kind=flat>0?'flat':(pop?'happy':(S&&S.pulling?'strain':'worried'));
+  face(0,-24,15,kind);
+  // hat
+  ctx.fillStyle=suit;ctx.beginPath();ctx.moveTo(-15,-34);ctx.quadraticCurveTo(0,-52,17,-36);ctx.quadraticCurveTo(26,-44,24,-30);ctx.closePath();ctx.fill();
+  ctx.fillStyle=trim;ctx.fillRect(-16,-37,33,6);ctx.beginPath();ctx.arc(24,-29,5,0,6.29);ctx.fill();
+  if(golden){ctx.strokeStyle='#ffd94d';ctx.lineWidth=2;ctx.globalAlpha=0.7+Math.sin(performance.now()/150)*0.3;ctx.beginPath();ctx.ellipse(0,visH*0.3,44,visH*0.75+22,0,0,6.29);ctx.stroke();ctx.globalAlpha=1;}
+  ctx.restore();
+}
+function draw(now){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  if(S.shake>0)ctx.translate((Math.random()-0.5)*7,(Math.random()-0.5)*5);
+  // sky
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a1030');g.addColorStop(1,'#1b2a5e');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // stars + moon
+  for(const st of S.stars){ctx.globalAlpha=0.4+0.6*Math.abs(Math.sin(now*1.4+st.p));ctx.fillStyle='#cfe8ff';ctx.fillRect(st.x,st.y,2,2);}
+  ctx.globalAlpha=1;ctx.fillStyle='#ffeeb0';ctx.beginPath();ctx.arc(362,58,24,0,6.29);ctx.fill();
+  ctx.fillStyle='#0a1030';ctx.beginPath();ctx.arc(352,50,20,0,6.29);ctx.fill();
+  // distant roofs
+  ctx.fillStyle='#131c42';ctx.fillRect(0,392,90,40);ctx.fillRect(320,398,100,34);
+  // snow ground roof
+  ctx.fillStyle='#3a2b4d';ctx.fillRect(0,430,W,170);
+  ctx.fillStyle='#eaf4ff';ctx.fillRect(0,430,W,12);
+  // roof string lights
+  for(let i=0;i<10;i++){const x=14+i*44,y=452+Math.sin(i*1.7)*3;ctx.fillStyle=['#ff5d5d','#ffd94d','#7dff8a','#2de2ff'][i%4];ctx.globalAlpha=0.55+0.45*Math.sin(now*3+i);ctx.beginPath();ctx.arc(x,y,4,0,6.29);ctx.fill();}
+  ctx.globalAlpha=1;
+  // gift sack (wobbles, spills on squish drawn via rotation)
+  ctx.save();ctx.translate(318,404);ctx.rotate(Math.sin(now*2.2)*0.06-(S.flat>0?0.5:0));
+  ctx.fillStyle='#2e8b57';ctx.beginPath();ctx.ellipse(0,0,24,20,0,0,6.29);ctx.fill();
+  ctx.fillStyle='#ffd94d';ctx.fillRect(-3,-24,6,10);
+  ctx.fillStyle='#ff5d5d';ctx.fillRect(-14,-16,10,10);ctx.restore();
+  if(S.flat>0){ctx.fillStyle='#ff5d5d';ctx.fillRect(300,382,12,12);} // spilled gift
+
+  const chimX=150,chimW=120,chimTop=268,chimBot=436;
+  const squeeze=S.chim==='squeeze',warn=S.chim==='warn',laugh=S.chim==='laugh';
+  const narrow=squeeze?10:(warn?5:0);
+  // Santa behind chimney top (emerges)
+  const visH=16+S.progress*0.95;
+  const santaCX=chimX+chimW/2;
+  if(S.popT>0){
+    S.popT-=0.016;S.popY+=3.4;
+    ctx.save();ctx.translate(santaCX,chimTop-30-S.popY*4);ctx.rotate(S.popY*0.09);
+    drawSanta(0,0,52,S.golden,-1,true);ctx.restore();
+  }else{
+    drawSanta(santaCX,chimTop-visH+16,visH,S.golden,S.flat,false);
+  }
+  // rope: Santa hands -> reindeer (top right of roof)
+  const ropeCol=goldRope?'#ffd94d':'#d9b380';
+  ctx.strokeStyle=ropeCol;ctx.lineWidth=3.5;ctx.beginPath();
+  const yankOff=S.yank>0?Math.sin(now*60)*3:0;
+  ctx.moveTo(santaCX-40,chimTop-visH-16);ctx.quadraticCurveTo(300,180+yankOff,344,352);ctx.stroke();
+  // chimney body
+  const bx=chimX+narrow,bw=chimW-narrow*2;
+  ctx.fillStyle=squeeze?'#8e2432':(warn?'#a8762e':'#9c4636');
+  ctx.fillRect(bx,chimTop,bw,chimBot-chimTop);
+  ctx.fillStyle=squeeze?'#7a1d2a':(warn?'#96682a':'#86402f');
+  for(let r=0;r<5;r++)for(let c=0;c<3;c++)ctx.fillRect(bx+8+c*(bw-16)/3,chimTop+14+r*32,(bw-16)/3-7,16);
+  ctx.fillStyle=squeeze?'#6d1824':(warn?'#8a5c24':'#7c382a');ctx.fillRect(bx-7,chimTop-12,bw+14,16);
+  ctx.fillStyle='#eaf4ff';ctx.fillRect(bx-7,chimTop-17,bw+14,6);
+  // chimney face (persistent state per L9)
+  const fx=chimX+chimW/2,fy=chimTop+96;
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(fx,fy,17,0,6.29);ctx.fill();
+  ctx.fillStyle='#222';
+  if(squeeze){ctx.font='15px serif';ctx.textAlign='center';ctx.fillText('😠',fx,fy+6);}
+  else if(warn){ctx.beginPath();ctx.arc(fx-6,fy-3,2.4,0,6.29);ctx.arc(fx+6,fy-3,2.4,0,6.29);ctx.fill();ctx.beginPath();ctx.arc(fx,fy+9,5,3.4,6.0);ctx.strokeStyle='#222';ctx.lineWidth=1.8;ctx.stroke();}
+  else if(laugh){ctx.font='15px serif';ctx.textAlign='center';ctx.fillText('😏',fx,fy+6);}
+  else{ctx.font='15px serif';ctx.textAlign='center';ctx.fillText('😌',fx,fy+6);}
+  // smoke puffs
+  ctx.fillStyle='rgba(230,240,255,0.5)';
+  for(let i=0;i<3;i++){const yy=chimTop-30-((now*22+i*26)%66);ctx.globalAlpha=0.4-((now*22+i*26)%66)/200;ctx.beginPath();ctx.arc(chimX+20+((now*9+i*30)%50),yy,7+((now*22+i*26)%66)/9,0,6.29);ctx.fill();}
+  ctx.globalAlpha=1;
+  // reindeer on roof (right), holds rope, laughs when yanking
+  ctx.save();ctx.translate(356,392);
+  ctx.fillStyle='#a9743f';ctx.beginPath();ctx.ellipse(0,6,26,17,0,0,6.29);ctx.fill();
+  ctx.beginPath();ctx.arc(20,-16,12,0,6.29);ctx.fill();
+  ctx.strokeStyle='#d9c9a8';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(16,-26);ctx.lineTo(8,-38);ctx.moveTo(24,-26);ctx.lineTo(30,-38);ctx.stroke();
+  ctx.fillStyle='#ff2222';ctx.beginPath();ctx.arc(31,-13,4.5,0,6.29);ctx.fill();
+  ctx.fillStyle='#222';ctx.font='13px serif';ctx.textAlign='center';ctx.fillText(S.yank>0?'😆':'😐',20,-13);
+  ctx.fillStyle='#8a5a2e';ctx.fillRect(-24,18,7,14);ctx.fillRect(12,18,7,14);
+  ctx.restore();
+  // elf on roof (left): cheers, throws snowballs
+  ctx.save();ctx.translate(52,404);
+  const bounce=S.popT>0?Math.abs(Math.sin(now*14))*8:0;ctx.translate(0,-bounce);
+  ctx.fillStyle='#2e8b57';ctx.beginPath();ctx.ellipse(0,0,13,16,0,0,6.29);ctx.fill();
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(0,-20,9,0,6.29);ctx.fill();
+  ctx.fillStyle='#2e8b57';ctx.beginPath();ctx.moveTo(-9,-26);ctx.lineTo(0,-40);ctx.lineTo(9,-26);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#222';ctx.font='10px serif';ctx.textAlign='center';ctx.fillText('😄',0,-17);
+  ctx.restore();
+  // snowballs in flight (elf -> Santa head)
+  for(const b of S.balls){
+    const x=52+(santaCX-52)*b.t, y=384-Math.sin(b.t*Math.PI)*120+(b.t*b.t)*30;
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,6,0,6.29);ctx.fill();
+  }
+  if(S.splats.length){ctx.fillStyle='#fff';for(let i=0;i<5;i++){const a=i*1.26;ctx.beginPath();ctx.arc(santaCX+Math.cos(a)*17,chimTop-visH-6+Math.sin(a)*8,3,0,6.29);ctx.fill();}}
+  // progress bar (Santa escape meter)
+  ctx.fillStyle='#14264d';ctx.fillRect(110,556,200,14);
+  ctx.fillStyle=S.golden?'#ffd94d':'#7dff8a';ctx.fillRect(112,558,196*Math.min(1,S.progress/100),10);
+  ctx.strokeStyle='#eaf4ff';ctx.lineWidth=1.5;ctx.strokeRect(110,556,200,14);
+  ctx.fillStyle='#eaf4ff';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText('ESCAPE',210,550);
+  // confetti
+  for(const c of S.confetti){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.r);ctx.fillStyle=c.c;ctx.fillRect(-3,-2,6,4);ctx.restore();}
+  // falling snow
+  ctx.fillStyle='#fff';
+  for(const sn of S.snow){sn.y+=sn.v*0.016;sn.x+=Math.sin(now+sn.y*0.02)*0.3;if(sn.y>H){sn.y=-4;sn.x=Math.random()*W;}ctx.globalAlpha=0.75;ctx.beginPath();ctx.arc(sn.x,sn.y,sn.s,0,6.29);ctx.fill();}
+  ctx.globalAlpha=1;
+  // idle / game-over overlay text on canvas
+  if(!S.run&&!S.over){
+    ctx.fillStyle='rgba(5,8,25,0.55)';ctx.fillRect(0,0,W,H);
+    ctx.font='52px serif';ctx.textAlign='center';ctx.fillText('🎅',210,300);
+    ctx.fillStyle='#ffd94d';ctx.font='900 21px sans-serif';ctx.fillText('HOLD TO PULL!',210,348);
+    ctx.fillStyle='#eaf4ff';ctx.font='14px sans-serif';ctx.fillText('Release when the chimney turns red 😠',210,374);
+  }
+  ctx.restore();
+}
+
+// ---------- input ----------
+function press(e){if(e)e.preventDefault();if(S&&S.run&&!S.over)S.pulling=true;}
+function release(){if(S)S.pulling=false;}
+cv.addEventListener('pointerdown',press);
+window.addEventListener('pointerup',release);
+window.addEventListener('pointercancel',release);
+window.addEventListener('keydown',e=>{if(e.code==='Space'){press(e);}});
+window.addEventListener('keyup',e=>{if(e.code==='Space')release();});
+$('startBtn').addEventListener('click',start);
+$('againBtn').addEventListener('click',start);
+$('copyBtn').addEventListener('click',()=>{
+  const txt="🎅 SANTA'S STUCK! I rescued "+S.rescues+" Santas, scored "+S.score+" ("+rank(S.score)+") — the chimney faked me out. Play: https://tuannx.github.io/daily-mini-games/games/santas-stuck.html";
+  if(navigator.clipboard)navigator.clipboard.writeText(txt);
+  $('copyBtn').textContent='✅ COPIED!';setTimeout(()=>$('copyBtn').textContent='📋 COPY RESULT',1200);
+});
+updHud();
+</script>
+</body>
+</html>

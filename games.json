@@ -690,5 +690,14 @@
   "mechanic": "Steer-the-magnet treasure snatcher (polarity flips, greed radius grows with combo)",
   "tagline": "It grabs gold. It grabs bombs. At 12s it flips — and hunts you with both.",
   "title": "MY MAGNET IS GREEDY!"
+ },
+ {
+  "date": "2026-12-17",
+  "day": 78,
+  "emoji": "🎅",
+  "file": "games/santas-stuck.html",
+  "mechanic": "Hold-to-pull chimney rescue (chimney fake-squeezes, reindeer yanks back)",
+  "tagline": "Hold to pull him out. The chimney squeezes — and from 12s, it LIES about squeezing.",
+  "title": "SANTA'S STUCK!"
  }
 ]
