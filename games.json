@@ -699,5 +699,14 @@
   "mechanic": "Hold-to-pull chimney rescue (chimney fake-squeezes, reindeer yanks back)",
   "tagline": "Hold to pull him out. The chimney squeezes — and from 12s, it LIES about squeezing.",
   "title": "SANTA'S STUCK!"
+ },
+ {
+  "date": "2026-12-21",
+  "day": 79,
+  "emoji": "🧝",
+  "file": "games/copy-the-elf.html",
+  "mechanic": "Floppy-pose copy matcher (tap limbs to match the landed elf; sneaky mid-round pose shift, decoy elf, golden elf)",
+  "tagline": "It lands in a shape no human would choose. Copy it. Fast — it changes its mind.",
+  "title": "COPY THE ELF!"
  }
 ]

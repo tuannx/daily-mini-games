@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>COPY THE ELF! — Day 79</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{background:#070a1c;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Segoe UI',system-ui,sans-serif;color:#eaf4ff;overflow:hidden}
+  h1{font-size:clamp(18px,5vw,26px);letter-spacing:1px;color:#7dff8a;text-shadow:0 0 14px #7dff8a88;margin:8px 0 2px;text-align:center}
+  .hook{font-size:13px;color:#9be7ff;margin-bottom:6px;text-align:center}
+  #wrap{position:relative;width:min(94vw,420px)}
+  canvas{width:100%;display:block;border:2px solid #7dff8a;border-radius:14px;background:#0a1030;box-shadow:0 0 24px #7dff8a33;touch-action:none}
+  #hud{display:flex;justify-content:space-between;width:min(94vw,420px);padding:6px 2px;font-weight:700;font-size:15px}
+  #hud .combo{color:#ffd94d}
+  #pop{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:29px;font-weight:900;color:#ffd94d;text-shadow:0 2px 0 #000,0 0 16px #ffd94d99;opacity:0;pointer-events:none;white-space:nowrap}
+  .btn{background:#2e8b57;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px;box-shadow:0 0 12px #2e8b5766}
+  .btn.alt{background:#14264d;color:#9be7ff;border:1px solid #2de2ff}
+  #over{display:none;text-align:center;margin-top:6px;max-width:420px;padding:0 10px}
+  #over .line{font-size:17px;font-weight:700;margin:4px 0}
+  #over .rank{color:#ffd94d;font-size:15px}
+  .tiny{font-size:11px;color:#7fa8c0;margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<h1>🧝 COPY THE ELF!</h1>
+<div class="hook">It lands weird. Copy it. Fast.</div>
+<div id="hud"><span id="score">⭐ 0</span><span class="combo" id="combo"></span><span id="hearts">❤️❤️❤️</span><span id="time">⏱ 60</span></div>
+<div id="wrap">
+  <canvas id="cv" width="420" height="600"></canvas>
+  <div id="pop"></div>
+</div>
+<div id="over">
+  <div class="line" id="overLine"></div>
+  <div class="rank" id="rankLine"></div>
+  <button class="btn" id="againBtn">ONE MORE TRY</button>
+  <button class="btn alt" id="copyBtn">📋 COPY RESULT</button>
+</div>
+<button class="btn" id="startBtn">▶ TOSS THE ELF!</button>
+<div class="tiny">Tap the elf's head / hands / feet to flop them · Keys Q W E A S work too · Best: <span id="best">0</span></div>
+<script>
+"use strict";
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=420,H=600;
+const $=id=>document.getElementById(id);
+const popEl=$('pop');
+let best=+(localStorage.getItem('copyElfBest')||0); $('best').textContent=best;
+let goldHat=localStorage.getItem('copyElfGoldHat')==='1';
+
+// ---------- audio ----------
+let AC=null;
+function beep(f,d,type,g){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=type||'square';o.frequency.value=f;v.gain.value=g||0.05;o.connect(v);v.connect(AC.destination);o.start();v.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+(d||0.09));o.stop(AC.currentTime+(d||0.09));}catch(e){}}
+const sFlop=()=>beep(300+Math.random()*200,0.06,'triangle',0.05),
+      sLand=()=>{beep(160,0.1,'sawtooth',0.06);},
+      sWin=()=>{beep(523,0.08,'square',0.06);setTimeout(()=>beep(784,0.1,'square',0.06),70);setTimeout(()=>beep(1046,0.14,'square',0.05),150);},
+      sBad=()=>{beep(140,0.18,'sawtooth',0.07);},
+      sSneak=()=>{beep(880,0.06,'triangle',0.06);setTimeout(()=>beep(660,0.08,'triangle',0.06),70);};
+
+// ---------- pose math ----------
+// parts: 0 head, 1 armL, 2 armR, 3 legL, 4 legR — each 0..3
+const HEAD_TILT=[-0.5,0,0.5,1.05];
+const ARM_L=[1.35,2.95,-1.65,-0.55];
+const ARM_R=[1.79,0.19,-1.49,3.65];
+const LEG_L=[1.35,2.25,0.75,3.0];
+const LEG_R=[1.79,0.9,2.4,0.15];
+function joints(x,y,s,pose){
+  const hipY=y, shY=y-34*s, headY=shY-20*s;
+  const pt=(cx,cy,a,len)=>({x:cx+Math.cos(a)*len,y:cy+Math.sin(a)*len});
+  return {
+    hip:{x:x,y:hipY}, shoulder:{x:x,y:shY}, head:{x:x+Math.sin(HEAD_TILT[pose[0]])*10*s,y:headY},
+    handL:pt(x-13*s,shY,ARM_L[pose[1]],30*s), handR:pt(x+13*s,shY,ARM_R[pose[2]],30*s),
+    footL:pt(x-8*s,hipY,LEG_L[pose[3]],32*s), footR:pt(x+8*s,hipY,LEG_R[pose[4]],32*s),
+    shL:{x:x-13*s,y:shY}, shR:{x:x+13*s,y:shY}, hipL:{x:x-8*s,y:hipY}, hipR:{x:x+8*s,y:hipY}
+  };
+}
+function randPose(){return [0,0,0,0,0].map(()=>Math.floor(Math.random()*4));}
+function matchCount(a,b){let n=0;for(let i=0;i<5;i++)if(a[i]===b[i])n++;return n;}
+
+// ---------- state ----------
+let S=null;
+function reset(){
+  S={run:false,over:false,t:0,time:60,score:0,combo:0,hearts:3,copies:0,
+     target:randPose(),player:[1,0,0,0,0],phase:'toss',phaseT:0.75,spin:0,
+     roundTime:8,roundLeft:8,sneakT:-1,sneaked:false,nearPaid:false,
+     decoy:null,golden:false,rounds:0,flashPart:-1,flashT:0,
+     confetti:[],stars:[],snow:[],shake:0,faceT:0};
+  for(let i=0;i<36;i++)S.stars.push({x:Math.random()*W,y:Math.random()*260,p:Math.random()*6.28});
+  for(let i=0;i<32;i++)S.snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:14+Math.random()*22});
+}
+reset();
+
+function popup(txt,color){popEl.textContent=txt;popEl.style.color=color||'#ffd94d';popEl.style.opacity=1;popEl.style.transition='none';popEl.style.transform='translate(-50%,-50%) scale(1.25)';requestAnimationFrame(()=>{popEl.style.transition='all .55s';popEl.style.opacity=0;popEl.style.transform='translate(-50%,-90%) scale(1)';});}
+function rank(score){return score>=2200?"🏆 Chief Elf Impersonator":score>=1400?"Professional Flop Artist":score>=800?"Certified Pose Goblin":score>=350?"Sofa Shape-Shifter":"Couch Potato (unmoved)";}
+const overLines=["The elf landed better than you.","Your pose was… interpretive.","The elf is still waiting. Judging.","Gravity did the choreography. You didn't.","Somewhere, a sofa is embarrassed for you."];
+
+function gameOver(){
+  S.over=true;S.run=false;
+  if(S.score>best){best=S.score;localStorage.setItem('copyElfBest',best);$('best').textContent=best;}
+  if(S.copies>=10&&!goldHat){goldHat=true;localStorage.setItem('copyElfGoldHat','1');}
+  $('overLine').textContent=overLines[Math.floor(Math.random()*overLines.length)]+" ⭐ "+S.score+" · "+S.copies+" copied";
+  $('rankLine').textContent="Rank: "+rank(S.score)+(goldHat?" · 🎩 Golden Hat unlocked!":"");
+  $('over').style.display='block';$('startBtn').style.display='none';
+}
+function start(){reset();S.run=true;$('over').style.display='none';$('startBtn').style.display='none';updHud();}
+function updHud(){
+  $('score').textContent='⭐ '+S.score;
+  $('combo').textContent=S.combo>1?'🔥 x'+S.combo:'';
+  $('hearts').textContent='❤️'.repeat(S.hearts)+'🖤'.repeat(Math.max(0,3-S.hearts));
+  $('time').textContent='⏱ '+Math.max(0,Math.ceil(S.time));
+}
+function newRound(){
+  S.rounds++;
+  S.target=randPose();
+  // keep player pose — copying from where you are is the game
+  S.phase='toss';S.phaseT=0.75;S.spin=0;S.sneaked=false;S.nearPaid=false;
+  S.roundTime=Math.max(4.2,8-S.rounds*0.28);S.roundLeft=S.roundTime;
+  S.sneakT=(S.t>=12)?2.0+Math.random()*0.8:-1;
+  S.golden=(S.t>=40&&S.rounds%5===4);
+  if(S.golden)S.roundTime=Math.max(3.6,S.roundTime-1.2),S.roundLeft=S.roundTime;
+  S.decoy=(S.t>=25&&Math.random()<0.45)?randPose():null;
+  if(S.decoy&&matchCount(S.decoy,S.target)>3)S.decoy[0]=(S.decoy[0]+1)%4;
+}
+function success(){
+  const timeBonus=Math.round(S.roundLeft*10);
+  const val=(S.golden?300:100)+S.combo*10+timeBonus;
+  S.score+=val;S.copies++;S.combo++;S.faceT=0.7;
+  popup(S.golden?'GOLDEN COPY! +'+val:'NAILED IT! +'+val,S.golden?'#ffd94d':'#7dff8a');sWin();
+  const j=joints(210,168,1.05,S.target);
+  for(let i=0;i<26;i++)S.confetti.push({x:j.head.x,y:j.head.y,vx:(Math.random()-0.5)*280,vy:-90-Math.random()*220,g:520,c:['#ff5d5d','#ffd94d','#7dff8a','#2de2ff'][i%4],r:Math.random()*6.28,life:0.9});
+  updHud();newRound();
+}
+function failRound(){
+  S.hearts--;S.combo=0;S.shake=0.3;popup('TOO SLOW!','#ff5d5d');sBad();updHud();
+  if(S.hearts<=0){gameOver();return;}
+  newRound();
+}
+function cyclePart(i){
+  if(!S.run||S.over||S.phase!=='copy')return;
+  S.player[i]=(S.player[i]+1)%4;sFlop();
+  const m=matchCount(S.player,S.target);
+  if(m===4&&!S.nearPaid){S.nearPaid=true;S.score+=15;popup('SO CLOSE! +15');updHud();}
+  if(m===5)success();
+}
+
+// ---------- update ----------
+let last=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  const dt=Math.min(0.033,(ts-last)/1000||0.016);last=ts;
+  if(S.run&&!S.over){
+    S.t+=dt;S.time-=dt;
+    if(S.time<=0){gameOver();}
+    if(S.phase==='toss'){
+      S.phaseT-=dt;S.spin+=dt*11;
+      if(S.phaseT<=0){S.phase='copy';sLand();}
+    }else{
+      S.roundLeft-=dt;
+      if(S.sneakT>0){S.sneakT-=dt;
+        if(S.sneakT<=0&&!S.sneaked){
+          S.sneaked=true;
+          const part=Math.floor(Math.random()*5);
+          S.target[part]=(S.target[part]+1+Math.floor(Math.random()*3))%4;
+          S.flashPart=part;S.flashT=0.7;popup('SNEAKY SHIFT!','#f472b6');sSneak();
+          if(matchCount(S.player,S.target)===5)success();
+        }}
+      if(S.roundLeft<=0&&S.run&&!S.over)failRound();
+    }
+    if(S.flashT>0)S.flashT-=dt;
+    if(S.faceT>0)S.faceT-=dt;
+    if(S.shake>0)S.shake-=dt;
+    if(Math.floor(S.t*4)!==Math.floor((S.t-dt)*4))updHud();
+  }
+  for(const c of S.confetti){c.x+=c.vx*dt;c.y+=c.vy*dt;c.vy+=c.g*dt;c.life-=dt;}
+  S.confetti=S.confetti.filter(c=>c.life>0);
+  draw(ts/1000);
+}
+requestAnimationFrame(loop);
+
+// ---------- drawing ----------
+function drawElf(x,y,s,pose,opts){
+  opts=opts||{};
+  const j=joints(x,y,s,pose);
+  ctx.save();
+  if(opts.spin){ctx.translate(x,y-30*s);ctx.rotate(opts.spin);ctx.translate(-x,-(y-30*s));}
+  if(opts.glow){ctx.strokeStyle=opts.glow;ctx.globalAlpha=0.65+Math.sin(performance.now()/140)*0.3;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(x,y-26*s,52*s,66*s,0,0,6.29);ctx.stroke();ctx.globalAlpha=1;}
+  const suit=opts.gold?'#e8b400':(opts.decoy?'#b03050':'#2e8b57');
+  const hatC=opts.gold?'#ffd94d':(opts.decoy?'#7a1030':(opts.player&&goldHat?'#ffd94d':'#2e8b57'));
+  ctx.strokeStyle=suit;ctx.lineCap='round';ctx.lineWidth=9*s;
+  ctx.beginPath();
+  ctx.moveTo(j.shL.x,j.shL.y);ctx.lineTo(j.handL.x,j.handL.y);
+  ctx.moveTo(j.shR.x,j.shR.y);ctx.lineTo(j.handR.x,j.handR.y);
+  ctx.moveTo(j.hipL.x,j.hipL.y);ctx.lineTo(j.footL.x,j.footL.y);
+  ctx.moveTo(j.hipR.x,j.hipR.y);ctx.lineTo(j.footR.x,j.footR.y);
+  ctx.stroke();
+  // body
+  ctx.fillStyle=suit;ctx.beginPath();ctx.ellipse(x,(j.shoulder.y+j.hip.y)/2,15*s,20*s,0,0,6.29);ctx.fill();
+  ctx.fillStyle='#ffd94d';ctx.fillRect(x-2*s,j.shoulder.y+4*s,4*s,30*s);
+  // hands / feet
+  ctx.fillStyle='#ffd9b3';
+  ctx.beginPath();ctx.arc(j.handL.x,j.handL.y,5.5*s,0,6.29);ctx.arc(j.handR.x,j.handR.y,5.5*s,0,6.29);ctx.fill();
+  ctx.fillStyle=opts.decoy?'#5e0f24':'#c22727';
+  ctx.beginPath();ctx.ellipse(j.footL.x,j.footL.y,7*s,4.5*s,LEG_L[pose[3]],0,6.29);ctx.ellipse(j.footR.x,j.footR.y,7*s,4.5*s,LEG_R[pose[4]],0,6.29);ctx.fill();
+  // head (tilted)
+  ctx.save();ctx.translate(j.head.x,j.head.y);ctx.rotate(HEAD_TILT[pose[0]]);
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(0,0,13*s,0,6.29);ctx.fill();
+  // pointy ears
+  ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.moveTo(-12*s,-3*s);ctx.lineTo(-20*s,-7*s);ctx.lineTo(-11*s,3*s);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(12*s,-3*s);ctx.lineTo(20*s,-7*s);ctx.lineTo(11*s,3*s);ctx.closePath();ctx.fill();
+  // hat
+  ctx.fillStyle=hatC;ctx.beginPath();ctx.moveTo(-12*s,-8*s);ctx.quadraticCurveTo(2*s,-30*s,14*s,-10*s);ctx.quadraticCurveTo(20*s,-16*s,19*s,-6*s);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#fff';ctx.fillRect(-13*s,-10*s,26*s,4.5*s);ctx.beginPath();ctx.arc(19*s,-5*s,3.6*s,0,6.29);ctx.fill();
+  // face
+  ctx.fillStyle='#222';ctx.font=Math.round(12*s)+'px serif';ctx.textAlign='center';
+  const face=opts.decoy?'😠':(opts.happy?'😆':(opts.sneaky?'😏':'😮'));
+  ctx.fillText(face,0,4.5*s);
+  ctx.restore();
+  // flash ring on sneaky-shifted part (persistent-ish transition signal)
+  if(opts.flashPart>=0){
+    const pts=[j.head,j.handL,j.handR,j.footL,j.footR];
+    const p=pts[opts.flashPart];
+    ctx.strokeStyle='#f472b6';ctx.lineWidth=3;ctx.globalAlpha=0.6+Math.sin(performance.now()/60)*0.4;
+    ctx.beginPath();ctx.arc(p.x,p.y,13*s,0,6.29);ctx.stroke();ctx.globalAlpha=1;
+  }
+  // tap rings on player elf
+  if(opts.player){
+    const pts=[j.head,j.handL,j.handR,j.footL,j.footR];
+    ctx.strokeStyle='rgba(155,231,255,0.55)';ctx.lineWidth=1.6;
+    for(const p of pts){ctx.beginPath();ctx.arc(p.x,p.y,11*s,0,6.29);ctx.stroke();}
+  }
+  ctx.restore();
+  return j;
+}
+function draw(now){
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  if(S.shake>0)ctx.translate((Math.random()-0.5)*7,(Math.random()-0.5)*5);
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a1030');g.addColorStop(1,'#1b2a5e');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(const st of S.stars){ctx.globalAlpha=0.4+0.6*Math.abs(Math.sin(now*1.4+st.p));ctx.fillStyle='#cfe8ff';ctx.fillRect(st.x,st.y,2,2);}
+  ctx.globalAlpha=1;ctx.fillStyle='#ffeeb0';ctx.beginPath();ctx.arc(366,52,22,0,6.29);ctx.fill();
+  ctx.fillStyle='#0a1030';ctx.beginPath();ctx.arc(357,45,18,0,6.29);ctx.fill();
+  // tree (left, twinkling)
+  ctx.fillStyle='#5a3a1e';ctx.fillRect(34,470,12,26);
+  ctx.fillStyle='#14532d';
+  ctx.beginPath();ctx.moveTo(40,368);ctx.lineTo(76,470);ctx.lineTo(4,470);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(40,398);ctx.lineTo(68,478);ctx.lineTo(12,478);ctx.closePath();ctx.fill();
+  for(let i=0;i<8;i++){const lx=18+((i*29)%48),ly=404+((i*41)%66);ctx.fillStyle=['#ff5d5d','#ffd94d','#7dff8a','#2de2ff'][i%4];ctx.globalAlpha=0.55+0.45*Math.sin(now*3+i*1.3);ctx.beginPath();ctx.arc(lx,ly,3.4,0,6.29);ctx.fill();}
+  ctx.globalAlpha=1;
+  // gift boxes (bounce on a copy)
+  const bounce=S.faceT>0?Math.abs(Math.sin(now*13))*7:0;
+  ctx.save();ctx.translate(366,486-bounce);ctx.fillStyle='#c22727';ctx.fillRect(-16,-14,32,26);ctx.fillStyle='#ffd94d';ctx.fillRect(-2.5,-14,5,26);ctx.fillRect(-16,-3,32,5);ctx.restore();
+  ctx.save();ctx.translate(330,492);ctx.fillStyle='#2563eb';ctx.fillRect(-11,-10,22,19);ctx.fillStyle='#9be7ff';ctx.fillRect(-1.8,-10,3.6,19);ctx.restore();
+  // top platform: where the elf lands
+  ctx.fillStyle='#3a2b4d';ctx.fillRect(86,224,248,14);
+  ctx.fillStyle='#eaf4ff';ctx.fillRect(86,224,248,5);
+  ctx.fillStyle='#9be7ff';ctx.font='700 11px sans-serif';ctx.textAlign='center';ctx.fillText('★ COPY THIS ★',210,216);
+  // carpet: player zone
+  ctx.fillStyle='#4c1d3f';ctx.beginPath();ctx.ellipse(210,520,150,44,0,0,6.29);ctx.fill();
+  ctx.strokeStyle='#f472b6';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(210,520,150,44,0,0,6.29);ctx.stroke();
+  ctx.fillStyle='#9be7ff';ctx.font='700 11px sans-serif';ctx.fillText('▼ YOUR ELF — TAP THE RINGS ▼',210,466);
+  // decoy elf (smaller, left of platform, angry — never copy this one)
+  if(S.decoy&&S.phase==='copy'){
+    drawElf(112,196,0.62,S.decoy,{decoy:true});
+    ctx.fillStyle='#ff8fa8';ctx.font='900 10px sans-serif';ctx.textAlign='center';ctx.fillText('NOT ME!',112,116);
+  }
+  // target elf
+  if(S.phase==='toss'){
+    const fall=1-(S.phaseT/0.75);
+    const ty=60+fall*108;
+    drawElf(210,ty,1.05,S.target,{spin:S.spin,gold:S.golden,glow:S.golden?'#ffd94d':'#7dff8a',sneaky:S.sneaked});
+  }else{
+    // squash on landing, then idle wiggle
+    drawElf(210,168,1.05,S.target,{gold:S.golden,glow:S.golden?'#ffd94d':'#7dff8a',sneaky:S.sneaked,flashPart:S.flashT>0?S.flashPart:-1,happy:S.faceT>0});
+  }
+  // player elf
+  drawElf(210,428,1.25,S.player,{player:true,happy:S.faceT>0});
+  // round timer bar
+  if(S.run&&S.phase==='copy'){
+    const f=Math.max(0,S.roundLeft/S.roundTime);
+    ctx.fillStyle='#14264d';ctx.fillRect(110,256,200,11);
+    ctx.fillStyle=f<0.3?'#ff5d5d':'#7dff8a';ctx.fillRect(112,258,196*f,7);
+    ctx.strokeStyle='#eaf4ff';ctx.lineWidth=1.2;ctx.strokeRect(110,256,200,11);
+  }
+  // match pips
+  if(S.run&&S.phase==='copy'){
+    const m=matchCount(S.player,S.target);
+    for(let i=0;i<5;i++){ctx.fillStyle=i<m?'#7dff8a':'#334155';ctx.beginPath();ctx.arc(170+i*20,286,6,0,6.29);ctx.fill();}
+  }
+  for(const c of S.confetti){ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.r);ctx.fillStyle=c.c;ctx.fillRect(-3,-2,6,4);ctx.restore();}
+  ctx.fillStyle='#fff';
+  for(const sn of S.snow){sn.y+=sn.v*0.016;sn.x+=Math.sin(now+sn.y*0.02)*0.3;if(sn.y>H){sn.y=-4;sn.x=Math.random()*W;}ctx.globalAlpha=0.7;ctx.beginPath();ctx.arc(sn.x,sn.y,sn.s,0,6.29);ctx.fill();}
+  ctx.globalAlpha=1;
+  if(!S.run&&!S.over){
+    ctx.fillStyle='rgba(5,8,25,0.55)';ctx.fillRect(0,0,W,H);
+    ctx.font='52px serif';ctx.textAlign='center';ctx.fillText('🧝',210,290);
+    ctx.fillStyle='#7dff8a';ctx.font='900 21px sans-serif';ctx.fillText('IT LANDS. YOU COPY.',210,338);
+    ctx.fillStyle='#eaf4ff';ctx.font='14px sans-serif';ctx.fillText('Tap its head, hands & feet to match',210,364);
+  }
+  ctx.restore();
+}
+
+// ---------- input ----------
+function canvasPos(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+cv.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  if(!S.run||S.over||S.phase!=='copy')return;
+  const p=canvasPos(e);
+  const j=joints(210,428,1.25,S.player);
+  const pts=[j.head,j.handL,j.handR,j.footL,j.footR];
+  let bi=-1,bd=1e9;
+  pts.forEach((q,i)=>{const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;bi=i;}});
+  if(bi>=0&&bd<44)cyclePart(bi);
+});
+window.addEventListener('keydown',e=>{
+  const map={KeyQ:0,KeyW:1,KeyE:2,KeyA:3,KeyS:4};
+  if(e.code in map)cyclePart(map[e.code]);
+});
+$('startBtn').addEventListener('click',start);
+$('againBtn').addEventListener('click',start);
+$('copyBtn').addEventListener('click',()=>{
+  const txt="🧝 COPY THE ELF! I copied "+S.copies+" floppy elves, scored "+S.score+" ("+rank(S.score)+") — it kept changing the pose. Play: https://tuannx.github.io/daily-mini-games/games/copy-the-elf.html";
+  if(navigator.clipboard)navigator.clipboard.writeText(txt);
+  $('copyBtn').textContent='✅ COPIED!';setTimeout(()=>$('copyBtn').textContent='📋 COPY RESULT',1200);
+});
+updHud();
+</script>
+</body>
+</html>
