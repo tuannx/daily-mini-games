@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SNOWBALL REVENGE! — Day 80</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{background:#070a1c;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;font-family:'Segoe UI',system-ui,sans-serif;color:#eaf4ff;overflow:hidden}
+  h1{font-size:clamp(18px,5vw,26px);letter-spacing:1px;color:#9be7ff;text-shadow:0 0 14px #9be7ff88;margin:8px 0 2px;text-align:center}
+  .hook{font-size:13px;color:#ffd94d;margin-bottom:6px;text-align:center}
+  #wrap{position:relative;width:min(94vw,420px)}
+  canvas{width:100%;display:block;border:2px solid #9be7ff;border-radius:14px;background:#0a1030;box-shadow:0 0 24px #9be7ff33;touch-action:none}
+  #hud{display:flex;justify-content:space-between;width:min(94vw,420px);padding:6px 2px;font-weight:700;font-size:15px}
+  #hud .combo{color:#ffd94d}
+  #pop{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:28px;font-weight:900;color:#ffd94d;text-shadow:0 2px 0 #000,0 0 16px #ffd94d99;opacity:0;pointer-events:none;white-space:nowrap}
+  .btn{background:#2563eb;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:16px;font-weight:800;cursor:pointer;margin-top:8px}
+  .btn.alt{background:#14264d;color:#9be7ff;border:1px solid #2de2ff}
+  #over{display:none;text-align:center;margin-top:6px;max-width:420px;padding:0 10px}
+  #over .line{font-size:17px;font-weight:700;margin:4px 0}
+  #over .rank{color:#ffd94d;font-size:15px}
+  .tiny{font-size:11px;color:#7fa8c0;margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<h1>☃️ SNOWBALL REVENGE!</h1>
+<div class="hook">Catch it in the ring. Throw it back.</div>
+<div id="hud"><span id="score">⭐ 0</span><span class="combo" id="combo"></span><span id="hearts">❤️❤️❤️</span><span id="time">⏱ 60</span></div>
+<div id="wrap"><canvas id="cv" width="420" height="600"></canvas><div id="pop"></div></div>
+<div id="over"><div class="line" id="overLine"></div><div class="rank" id="rankLine"></div><button class="btn" id="againBtn">ONE MORE TRY</button> <button class="btn alt" id="copyBtn">📋 COPY RESULT</button></div>
+<button class="btn" id="startBtn">▶ TAKE THE HIT!</button>
+<div class="tiny">TAP / SPACE when a snowball enters the ring · Move ◀ ▶ · Best: <span id="best">0</span></div>
+<script>
+"use strict";
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=420,H=600,$=id=>document.getElementById(id),popEl=$('pop');
+let best=+(localStorage.getItem('snowballRevengeBest')||0);$('best').textContent=best;
+let goldScarf=localStorage.getItem('snowballRevengeScarf')==='1';
+let AC=null;function beep(f,d,t,g){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=t||'square';o.frequency.value=f;v.gain.value=g||0.05;o.connect(v);v.connect(AC.destination);o.start();v.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+(d||0.09));o.stop(AC.currentTime+(d||0.09));}catch(e){}}
+const sCatch=()=>beep(700,0.07,'triangle',0.06),sPerfect=()=>{beep(880,0.08);setTimeout(()=>beep(1320,0.1),60);},sHit=()=>beep(180,0.15,'sawtooth',0.07),sFake=()=>beep(520,0.06,'triangle',0.05);
+let S=null;
+function reset(){S={run:false,over:false,t:0,time:60,score:0,combo:0,hearts:3,hits:0,px:210,balls:[],returns:[],parts:[],snow:[],throwers:[{x:70,fall:0,wind:0,fake:false},{x:210,fall:0,wind:0,fake:false},{x:350,fall:0,wind:0,fake:false}],spawnT:0.4,squash:0,faceT:0,shake:0,goldDone:false,stun:0};
+for(let i=0;i<40;i++)S.snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,v:16+Math.random()*26});}
+reset();
+function popup(t,c){popEl.textContent=t;popEl.style.color=c||'#ffd94d';popEl.style.opacity=1;popEl.style.transition='none';popEl.style.transform='translate(-50%,-50%) scale(1.25)';requestAnimationFrame(()=>{popEl.style.transition='all .55s';popEl.style.opacity=0;popEl.style.transform='translate(-50%,-90%) scale(1)';});}
+function rank(s){return s>=2200?"🏆 Snowball Sniper General":s>=1400?"Revenge Specialist":s>=800?"Certified Catch Goblin":s>=350?"Puddle Survivor":"Walking Puddle";}
+const overLines=["You melted. The puddle is judging.","The elves are doing a victory dance.","Three hits. Zero dignity. Full puddle.","Your scarf survived. You didn't."];
+function gameOver(){S.over=true;S.run=false;if(S.score>best){best=S.score;localStorage.setItem('snowballRevengeBest',best);$('best').textContent=best;}if(S.hits>=12&&!goldScarf){goldScarf=true;localStorage.setItem('snowballRevengeScarf','1');}$('overLine').textContent=overLines[Math.floor(Math.random()*overLines.length)]+" ⭐ "+S.score+" · "+S.hits+" returned";$('rankLine').textContent="Rank: "+rank(S.score)+(goldScarf?" · 🧣 Golden Scarf unlocked!":"");$('over').style.display='block';$('startBtn').style.display='none';}
+function start(){reset();S.run=true;$('over').style.display='none';$('startBtn').style.display='none';updHud();}
+function updHud(){$('score').textContent='⭐ '+S.score;$('combo').textContent=S.combo>1?'🔥 x'+S.combo:'';$('hearts').textContent='❤️'.repeat(S.hearts)+'🖤'.repeat(Math.max(0,3-S.hearts));$('time').textContent='⏱ '+Math.max(0,Math.ceil(S.time));}
+function spawnBall(){
+  const ti=Math.floor(Math.random()*3),th=S.throwers[ti];
+  const fake=S.t>=12&&Math.random()<0.32;
+  th.wind=0.5;th.fake=fake;
+  const gold=S.t>=40&&!S.goldDone;
+  if(gold)S.goldDone=true;
+  S.balls.push({x:th.x,y:118,tx:S.px+(Math.random()-0.5)*30,prog:0,speed:(0.55+Math.random()*0.25)*(1+S.t*0.006),fake:fake,gold:gold,ti:ti,dead:false});
+}
+function tryCatch(){
+  if(!S.run||S.over||S.stun>0)return;
+  // find ball closest to catch ring (prog 0.78..1.0, distance to player)
+  let bi=-1,bestD=1e9;
+  S.balls.forEach((b,i)=>{if(b.dead||b.fake)return;const d=Math.abs(b.prog-0.92);if(d<bestD){bestD=d;bi=i;}});
+  // fake trap: if a fake ball is in zone and player taps, combo breaks (L15 shared telegraph gamble)
+  const fakeIn=S.balls.some(b=>!b.dead&&b.fake&&b.prog>0.7);
+  if(bi>=0&&bestD<0.14){
+    const b=S.balls[bi],perfect=bestD<0.05;
+    b.dead=true;S.combo++;S.hits++;S.squash=0.25;
+    const val=(b.gold?300:100)+S.combo*10+(perfect?25:0);
+    S.score+=val;popup(b.gold?'GOLDEN! +'+val:perfect?'PERFECT! +'+val:'CAUGHT! +'+val,b.gold?'#ffd94d':'#7dff8a');
+    perfect?sPerfect():sCatch();
+    S.returns.push({x:S.px,y:470,tx:S.throwers[b.ti].x,ty:110,prog:0,gold:b.gold,ti:b.ti});
+    updHud();return;
+  }
+  if(fakeIn){S.combo=0;popup('FAKED OUT!','#f472b6');sFake();updHud();return;}
+  popup('WHIFF!','#ff8fa8');
+}
+let last=0;
+function loop(ts){requestAnimationFrame(loop);const dt=Math.min(0.033,(ts-last)/1000||0.016);last=ts;
+ if(S.run&&!S.over){S.t+=dt;S.time-=dt;if(S.time<=0)gameOver();
+  S.spawnT-=dt;const interval=Math.max(0.55,1.15-S.t*0.012);
+  if(S.spawnT<=0){spawnBall();S.spawnT=interval;if(S.t>=25&&Math.random()<0.4)spawnBall();}
+  for(const b of S.balls){if(b.dead)continue;b.prog+=dt*b.speed;const cx=b.x+(b.tx-b.x)*b.prog,cy=b.y+(478-b.y)*b.prog;b.cx=cx;b.cy=cy;
+    if(b.fake&&b.prog>=0.72){b.dead=true;popup('FAKE! 😏','#f472b6');sFake();}
+    else if(!b.fake&&b.prog>=1.02){b.dead=true;S.hearts--;S.combo=0;S.shake=0.35;S.faceT=0.8;popup('SPLAT!','#ff5d5d');sHit();updHud();if(S.hearts<=0){gameOver();}}}
+  S.balls=S.balls.filter(b=>!b.dead);
+  for(const r of S.returns){r.prog+=dt*2.6;if(r.prog>=1){r.done=true;const th=S.throwers[r.ti];th.fall=0.9;for(let i=0;i<14;i++)S.parts.push({x:th.x,y:110,vx:(Math.random()-0.5)*240,vy:-60-Math.random()*160,life:0.7,c:'#fff'});}}
+  S.returns=S.returns.filter(r=>!r.done);
+  for(const th of S.throwers){if(th.wind>0)th.wind-=dt;if(th.fall>0)th.fall-=dt;}
+  if(S.squash>0)S.squash-=dt;if(S.faceT>0)S.faceT-=dt;if(S.shake>0)S.shake-=dt;if(S.stun>0)S.stun-=dt;
+  if(Math.floor(S.t*4)!==Math.floor((S.t-dt)*4))updHud();}
+ for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=480*dt;p.life-=dt;}S.parts=S.parts.filter(p=>p.life>0);
+ draw(ts/1000);}
+requestAnimationFrame(loop);
+function drawThrower(th,now){
+ ctx.save();ctx.translate(th.x,110);if(th.fall>0)ctx.rotate(Math.sin(th.fall*20)*0.4*(th.fall));
+ const wind=th.wind>0?Math.sin((0.5-th.wind)/0.5*Math.PI)*8:0;
+ ctx.fillStyle='#c22727';ctx.beginPath();ctx.ellipse(0,6,16,20,0,0,6.29);ctx.fill();
+ ctx.fillStyle='#ffd9b3';ctx.beginPath();ctx.arc(0,-18,13,0,6.29);ctx.fill();
+ ctx.fillStyle='#2e8b57';ctx.beginPath();ctx.moveTo(-12,-26);ctx.quadraticCurveTo(0,-46,13,-27);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#222';ctx.font='12px serif';ctx.textAlign='center';ctx.fillText(th.wind>0&&th.fake?'😏':'😠',0,-14);
+ ctx.strokeStyle='#ffd9b3';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(24,-10-wind);ctx.stroke();
+ if(th.wind>0){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(28,-14-wind,7+wind*0.3,0,6.29);ctx.fill();}
+ ctx.restore();}
+function draw(now){ctx.clearRect(0,0,W,H);ctx.save();if(S.shake>0)ctx.translate((Math.random()-0.5)*7,(Math.random()-0.5)*5);
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a1a3a');g.addColorStop(1,'#dbeafe');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // pine trees (swaying background objects)
+ for(let i=0;i<5;i++){const tx=30+i*95,sw=Math.sin(now*1.2+i)*3;ctx.fillStyle='#5a3a1e';ctx.fillRect(tx-4,150,8,20);ctx.fillStyle='#14532d';ctx.beginPath();ctx.moveTo(tx+sw,96);ctx.lineTo(tx+24,152);ctx.lineTo(tx-24,152);ctx.closePath();ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(tx+sw,96);ctx.lineTo(tx+10,122);ctx.lineTo(tx-10,122);ctx.closePath();ctx.fill();}
+ ctx.fillStyle='#eef6ff';ctx.fillRect(0,520,W,80);
+ // frozen pond cracks
+ ctx.strokeStyle='rgba(100,160,220,0.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(40,560);ctx.lineTo(110,548);ctx.lineTo(170,562);ctx.moveTo(260,575);ctx.lineTo(330,560);ctx.stroke();
+ for(const th of S.throwers)drawThrower(th,now);
+ // incoming balls
+ for(const b of S.balls){if(b.cx===undefined)continue;const r=6+b.prog*13;ctx.save();if(b.gold){ctx.shadowColor='#ffd94d';ctx.shadowBlur=16;}ctx.fillStyle=b.gold?'#ffd94d':'#fff';ctx.beginPath();ctx.arc(b.cx,b.cy,r,0,6.29);ctx.fill();ctx.fillStyle='#222';ctx.font=Math.round(r)+'px serif';ctx.textAlign='center';ctx.fillText(b.gold?'🤩':'😠',b.cx,b.cy+r*0.35);ctx.restore();}
+ // returns
+ for(const r of S.returns){const x=r.x+(r.tx-r.x)*r.prog,y=r.y+(r.ty-r.y)*r.prog;ctx.fillStyle=r.gold?'#ffd94d':'#fff';ctx.beginPath();ctx.arc(x,y,10,0,6.29);ctx.fill();}
+ // catch ring around player
+ const pulse=0.75+Math.sin(now*6)*0.15;ctx.strokeStyle='rgba(125,255,138,'+pulse+')';ctx.lineWidth=3;ctx.beginPath();ctx.arc(S.px,478,44,0,6.29);ctx.stroke();
+ // snowman player (melts as hearts drop: 3 stages)
+ const melt=3-S.hearts, sq=S.squash>0?0.82:1;
+ ctx.save();ctx.translate(S.px,500);ctx.scale(1/sq,sq);
+ const shrink=1-melt*0.16;
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(0,18,30*shrink,24*shrink,0,0,6.29);ctx.fill();ctx.beginPath();ctx.arc(0,-16*shrink,19*shrink,0,6.29);ctx.fill();
+ ctx.fillStyle=goldScarf?'#ffd94d':'#e11d48';ctx.fillRect(-14*shrink,-4,28*shrink,6);
+ ctx.fillStyle='#222';ctx.font='15px serif';ctx.textAlign='center';ctx.fillText(S.faceT>0?'😵':S.squash>0?'😆':'🙂',0,-11*shrink);
+ ctx.fillStyle='#f97316';ctx.beginPath();ctx.moveTo(0,-16*shrink);ctx.lineTo(12,-13*shrink);ctx.lineTo(0,-11*shrink);ctx.closePath();ctx.fill();
+ ctx.restore();
+ if(melt>0){ctx.fillStyle='rgba(160,210,255,0.7)';ctx.beginPath();ctx.ellipse(S.px,532,34+melt*10,7,0,0,6.29);ctx.fill();}
+ for(const p of S.parts){ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,4,0,6.29);ctx.fill();}
+ ctx.fillStyle='#fff';for(const sn of S.snow){sn.y+=sn.v*0.016;if(sn.y>H){sn.y=-4;sn.x=Math.random()*W;}ctx.globalAlpha=0.75;ctx.beginPath();ctx.arc(sn.x,sn.y,sn.s,0,6.29);ctx.fill();}ctx.globalAlpha=1;
+ if(!S.run&&!S.over){ctx.fillStyle='rgba(5,8,25,0.55)';ctx.fillRect(0,0,W,H);ctx.font='52px serif';ctx.textAlign='center';ctx.fillText('☃️',210,290);ctx.fillStyle='#9be7ff';ctx.font='900 21px sans-serif';ctx.fillText('CATCH. THROW IT BACK.',210,338);ctx.fillStyle='#eaf4ff';ctx.font='14px sans-serif';ctx.fillText('Tap when the ball enters the ring',210,364);}
+ ctx.restore();}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();const r=cv.getBoundingClientRect();S.px=Math.max(50,Math.min(370,(e.clientX-r.left)*W/r.width));tryCatch();});
+cv.addEventListener('pointermove',e=>{if(e.buttons){const r=cv.getBoundingClientRect();S.px=Math.max(50,Math.min(370,(e.clientX-r.left)*W/r.width));}});
+window.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();tryCatch();}if(e.code==='ArrowLeft')S.px=Math.max(50,S.px-36);if(e.code==='ArrowRight')S.px=Math.min(370,S.px+36);});
+$('startBtn').addEventListener('click',start);$('againBtn').addEventListener('click',start);
+$('copyBtn').addEventListener('click',()=>{const txt="☃️ SNOWBALL REVENGE! I returned "+S.hits+" snowballs, scored "+S.score+" ("+rank(S.score)+") — the elves fake-throw. Play: https://tuannx.github.io/daily-mini-games/games/snowball-revenge.html";if(navigator.clipboard)navigator.clipboard.writeText(txt);$('copyBtn').textContent='✅ COPIED!';setTimeout(()=>$('copyBtn').textContent='📋 COPY RESULT',1200);});
+updHud();
+</script>
+</body>
+</html>

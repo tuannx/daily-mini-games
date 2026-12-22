@@ -708,5 +708,14 @@
   "mechanic": "Floppy-pose copy matcher (tap limbs to match the landed elf; sneaky mid-round pose shift, decoy elf, golden elf)",
   "tagline": "It lands in a shape no human would choose. Copy it. Fast — it changes its mind.",
   "title": "COPY THE ELF!"
+ },
+ {
+  "date": "2026-12-22",
+  "day": 80,
+  "emoji": "☃️",
+  "file": "games/snowball-revenge.html",
+  "mechanic": "Catch-and-return snowball timing (fake-throw telegraph gamble, golden ball)",
+  "tagline": "Catch it in the ring. Throw it back. At 12s the elves start LYING about throwing.",
+  "title": "SNOWBALL REVENGE!"
  }
 ]
