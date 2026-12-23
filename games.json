@@ -717,5 +717,14 @@
   "mechanic": "Catch-and-return snowball timing (fake-throw telegraph gamble, golden ball)",
   "tagline": "Catch it in the ring. Throw it back. At 12s the elves start LYING about throwing.",
   "title": "SNOWBALL REVENGE!"
+ },
+ {
+  "date": "2026-12-23",
+  "day": 81,
+  "emoji": "☕",
+  "file": "games/cocoa-cant-stop.html",
+  "mechanic": "Slosh-steer cocoa slide (ice lies at 12s: hidden cracks reveal, slosh meter spills combo, golden marshmallow flees)",
+  "tagline": "Steer the mug. Don't spill. At 12s the shiny ice starts LYING.",
+  "title": "COCOA CAN'T STOP!"
  }
 ]
