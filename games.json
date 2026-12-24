@@ -726,5 +726,14 @@
   "mechanic": "Slosh-steer cocoa slide (ice lies at 12s: hidden cracks reveal, slosh meter spills combo, golden marshmallow flees)",
   "tagline": "Steer the mug. Don't spill. At 12s the shiny ice starts LYING.",
   "title": "COCOA CAN'T STOP!"
+ },
+ {
+  "date": "2026-12-24",
+  "day": 82,
+  "emoji": "🎅",
+  "file": "games/last-chimney.html",
+  "mechanic": "Auto-fly arc-drop gift delivery (chimneys slide at 12s, wind gusts at 25s, golden chimney flees at 40s)",
+  "tagline": "Drop gifts down glowing chimneys. At 12s they slide. At 25s the wind lies. The golden one runs.",
+  "title": "LAST CHIMNEY!"
  }
 ]
