@@ -735,5 +735,14 @@
   "mechanic": "Auto-fly arc-drop gift delivery (chimneys slide at 12s, wind gusts at 25s, golden chimney flees at 40s)",
   "tagline": "Drop gifts down glowing chimneys. At 12s they slide. At 25s the wind lies. The golden one runs.",
   "title": "LAST CHIMNEY!"
+ },
+ {
+  "date": "2026-12-28",
+  "day": 83,
+  "emoji": "🪩",
+  "file": "games/dont-drop-the-ball.html",
+  "mechanic": "Ball-drop gold-zone catcher (ball auto-falls faster, gold zone shrinks, fake-drop telegraph, red ball + fleeing golden ball)",
+  "tagline": "Catch the glow in the gold. At 12s it fakes the drop — and the red one bites.",
+  "title": "DON'T DROP THE BALL!"
  }
 ]

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DON'T DROP THE BALL! — Day 83</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif;color:#fff;overflow:hidden}
+h1{font-size:20px;margin:8px;color:#ffd700;text-shadow:0 0 12px #ffd700}
+#hud{display:flex;gap:16px;font-size:15px;font-weight:bold;margin:4px}
+canvas{background:linear-gradient(#0b0b2a,#1a0b2e);border:2px solid #ffd700;border-radius:8px;touch-action:none;max-width:96vw}
+button{background:#ffd700;color:#111;border:0;padding:10px 22px;font-size:16px;font-weight:bold;border-radius:8px;cursor:pointer;margin:6px}
+#msg{font-size:14px;min-height:20px;color:#7df9ff}
+</style></head><body>
+<h1>🪩 DON'T DROP THE BALL!</h1>
+<div id="hud"><span id="score">Score 0</span><span id="combo">Combo x1</span><span id="lives">❤️❤️❤️</span><span id="best">Best 0</span></div>
+<div id="msg">Catch the glow. Never the red one.</div>
+<canvas id="c" width="420" height="560"></canvas>
+<button id="btn">▶ START</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=420,H=560;
+let S=null,raf=null,keys={};
+const bestKey='ddtb_best',skinKey='ddtb_skin';
+let best=+(localStorage.getItem(bestKey)||0),skin=localStorage.getItem(skinKey)||'';
+document.getElementById('best').textContent='Best '+best;
+function beep(f,d=0.08,type='square',v=0.05){try{const a=beep.a||(beep.a=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);}catch(e){}}
+function newGame(){S={t:0,score:0,combo:1,maxCombo:1,lives:3,px:W/2,pw:110,goldW:44,ball:null,parts:[],pop:'',popT:0,over:false,fakeWarned:false,redWarned:false,goldWarned:false,shake:0,crowd:Math.random()*10};
+ spawnBall(); loop();}
+function spawnBall(){
+ const t=S.t; let kind='normal';
+ if(t>=40 && Math.random()<0.18) kind='gold';
+ else if(t>=25 && Math.random()<0.28) kind='red';
+ else if(t>=12 && Math.random()<0.3) kind='decoy';
+ const fake = t>=12 && kind==='normal' && Math.random()<0.35;
+ S.ball={x:60+Math.random()*(W-120),y:36,vy:0,kind,fake,state:fake?'wiggle':'fall',wt:0,squash:0,face:'😀'};
+ if(fake) S.pop='IT WIGGLES…'; if(fake)S.popT=0.7;
+}
+function loop(){ if(!S||S.over)return; update(); draw(); raf=requestAnimationFrame(loop); }
+let last=0;
+function update(){
+ const now=performance.now()/1000, dt=Math.min(0.033, now-(last||now)); last=now;
+ S.t+=dt;
+ if(keys['ArrowLeft'])S.px-=380*dt; if(keys['ArrowRight'])S.px+=380*dt;
+ S.px=Math.max(S.pw/2,Math.min(W-S.pw/2,S.px));
+ // gold zone shrinks every 15s (Fireworks Remix DNA)
+ S.goldW=Math.max(18,44-Math.floor(S.t/15)*7);
+ const b=S.ball;
+ if(b){
+   if(b.state==='wiggle'){ b.wt+=dt; b.x+=Math.sin(S.t*30)*1.6; if(b.wt>0.55){ b.state='fall'; b.x=Math.max(30,Math.min(W-30,b.x+(Math.random()<0.5?-70:70))); } }
+   else{
+     const speed=190+S.t*4.2+(S.score*0.6); // L12 auto-escalation
+     b.vy=Math.min(speed,b.vy+900*dt); b.y+=b.vy*dt;
+     if(b.kind==='gold') b.x+=Math.sin(S.t*6)*90*dt; // golden flees sideways
+     b.x=Math.max(22,Math.min(W-22,b.x));
+     // catch check
+     if(b.y>=H-64 && b.y<=H-40){
+       const dx=Math.abs(b.x-S.px);
+       if(dx<=S.pw/2){
+         if(b.kind==='red'){ lose('CAUGHT THE RED!'); }
+         else if(b.kind==='decoy'){ S.pop='DECOY! +2'; S.score+=2; beep(300); nextBall(); }
+         else{
+           const perfect=dx<=S.goldW/2;
+           const pts=(b.kind==='gold'?50:10)*(perfect?S.combo:1);
+           S.score+=pts; if(perfect){S.combo=Math.min(5,S.combo+1); S.pop=b.kind==='gold'?'GOLDEN! +'+pts:'PERFECT! +'+pts;} else {S.combo=1; S.pop='CAUGHT! +'+pts;}
+           S.maxCombo=Math.max(S.maxCombo,S.combo); S.popT=0.9; burst(b.x,H-58,b.kind==='gold'?'#ffd700':'#7df9ff'); beep(perfect?880:520,0.09,'sine',0.07);
+           if(S.score>=200 && !skin){skin='🎩'; localStorage.setItem(skinKey,'🎩');}
+           nextBall();
+         }
+       }
+     }
+     if(b && b.y>H-20){
+       if(b.kind==='red'){ S.pop='DODGED! +5'; S.score+=5; nextBall(); }
+       else if(b.kind==='decoy'){ nextBall(); }
+       else lose('DROPPED!');
+     }
+   }
+ }
+ S.parts=S.parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.life-=dt;return p.life>0;});
+ if(S.popT>0)S.popT-=dt;
+ if(S.shake>0)S.shake-=dt;
+ hud();
+}
+function nextBall(){ if(S&&!S.over) spawnBall(); }
+function lose(why){
+ S.lives--; S.combo=1; S.pop=why; S.popT=1; S.shake=0.3; beep(140,0.2,'sawtooth',0.08); burst(S.ball?S.ball.x:H-40,'#ff3355');
+ if(S.lives<=0){ gameOver(); } else nextBall();
+}
+function burst(x,y,col){ for(let i=0;i<22;i++)S.parts.push({x,y,vx:(Math.random()-0.5)*260,vy:-Math.random()*260,life:0.5+Math.random()*0.4,col}); }
+function gameOver(){ S.over=true; cancelAnimationFrame(raf);
+ if(S.score>best){best=S.score;localStorage.setItem(bestKey,best);}
+ const lines=['The ball dropped. The year is cancelled.','Midnight filed a complaint.','2027 sent you back.','The crowd saw EVERYTHING.'];
+ const line=lines[Math.floor(Math.random()*lines.length)];
+ draw(); ctx.fillStyle='rgba(0,0,0,0.72)'; ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#ffd700'; ctx.font='bold 26px Arial'; ctx.textAlign='center'; ctx.fillText('GAME OVER',W/2,H/2-50);
+ ctx.fillStyle='#fff'; ctx.font='16px Arial'; ctx.fillText(line,W/2,H/2-18);
+ ctx.fillText('Score '+S.score+'  •  Best '+best,W/2,H/2+12);
+ ctx.fillText('Max combo x'+S.maxCombo+(skin?'  •  Unlocked '+skin:''),W/2,H/2+38);
+ const b=document.getElementById('btn'); b.textContent='↻ ONE MORE TRY'; b.style.display='inline-block';
+ document.getElementById('msg').textContent='Tap copy result below, then retry!';
+ const cp=document.createElement('button'); cp.textContent='📋 COPY RESULT'; cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText("I scored "+S.score+" in DON'T DROP THE BALL! "+line+" https://tuannx.github.io/daily-mini-games/games/dont-drop-the-ball.html"); cp.textContent='COPIED!';};
+ b.parentNode.insertBefore(cp,b.nextSibling); setTimeout(()=>cp.remove(),8000);
+}
+function hud(){ document.getElementById('score').textContent='Score '+S.score; document.getElementById('combo').textContent='Combo x'+S.combo; document.getElementById('lives').textContent='❤️'.repeat(Math.max(0,S.lives)); document.getElementById('best').textContent='Best '+Math.max(best,S.score); }
+function draw(){
+ ctx.save(); if(S.shake>0)ctx.translate((Math.random()-0.5)*8,(Math.random()-0.5)*8);
+ // buildings + crowd (background objects, moving)
+ ctx.fillStyle='#141438'; for(let i=0;i<6;i++){const bw=58,bx=i*72; ctx.fillRect(bx,H-120-((i*37)%50),bw,140); ctx.fillStyle='#ffd70088'; for(let wnd=0;wnd<4;wnd++)ctx.fillRect(bx+10+((wnd*13)%30),H-100+wnd*22,7,7); ctx.fillStyle='#141438';}
+ ctx.fillStyle='#222'; ctx.fillRect(0,H-42,W,42);
+ for(let i=0;i<14;i++){const cx=15+i*30+Math.sin(S.t*2+i)*2; ctx.beginPath(); ctx.arc(cx,H-18+Math.abs(Math.sin(S.t*3+i))*3,7,0,7); ctx.fillStyle=i%2?'#334':'#445'; ctx.fill();}
+ // crane + cable
+ const b=S.ball;
+ if(b){ ctx.strokeStyle='#888'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(b.x,0); ctx.lineTo(b.x,Math.max(0,b.y-24)); ctx.stroke(); }
+ // catcher platform
+ const px=S.px,pw=S.pw,py=H-58;
+ ctx.fillStyle='#7df9ff'; ctx.beginPath(); ctx.roundRect(px-pw/2,py,pw,16,8); ctx.fill();
+ ctx.fillStyle='#ffd700'; ctx.fillRect(px-S.goldW/2,py,S.goldW,16); // shrinking gold zone
+ ctx.font='18px Arial'; ctx.textAlign='center'; ctx.fillText(skin||'😐',px,py+32);
+ // ball
+ if(b){
+   const r=b.kind==='gold'?20:24, sq=b.state==='wiggle'?1+Math.sin(S.t*30)*0.12:1;
+   ctx.save(); ctx.translate(b.x,b.y); ctx.scale(sq,1/sq);
+   ctx.shadowBlur=18; ctx.shadowColor=b.kind==='red'?'#ff3355':b.kind==='gold'?'#ffd700':b.kind==='decoy'?'#c0c0ff':'#7df9ff';
+   ctx.fillStyle=b.kind==='red'?'#ff3355':b.kind==='gold'?'#ffd700':b.kind==='decoy'?'#aab':'#e8f6ff';
+   ctx.beginPath(); ctx.arc(0,0,r,0,7); ctx.fill(); ctx.shadowBlur=0;
+   ctx.font='20px Arial'; ctx.fillText(b.kind==='red'?'😠':b.kind==='gold'?'🤩':b.kind==='decoy'?'😏':'😀',0,7);
+   ctx.restore();
+ }
+ // particles
+ for(const p of S.parts){ctx.globalAlpha=Math.max(0,p.life); ctx.fillStyle=p.col||'#fff'; ctx.fillRect(p.x,p.y,4,4);} ctx.globalAlpha=1;
+ if(S.popT>0&&S.pop){ctx.fillStyle='#ffd700'; ctx.font='bold 22px Arial'; ctx.textAlign='center'; ctx.fillText(S.pop,W/2,90);}
+ ctx.fillStyle='#fff'; ctx.font='bold 15px Arial'; ctx.textAlign='left'; ctx.fillText(Math.floor(S.t)+'s',10,24);
+ if(S.t<3){ctx.font='bold 20px Arial'; ctx.textAlign='center'; ctx.fillText('Catch the glow!',W/2,140);}
+ ctx.restore();
+}
+function pointer(e){ const r=cv.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX); if(S) S.px=Math.max(S.pw/2,Math.min(W-S.pw/2,(x-r.left)*(W/r.width))); }
+cv.addEventListener('mousemove',pointer); cv.addEventListener('touchmove',e=>{e.preventDefault();pointer(e);},{passive:false});
+cv.addEventListener('touchstart',e=>{pointer(e);},{passive:true});
+addEventListener('keydown',e=>{keys[e.key]=true; if(e.key===' '&&(!S||S.over))start();});
+addEventListener('keyup',e=>keys[e.key]=false);
+function start(){ document.getElementById('btn').style.display='none'; last=0; newGame(); }
+document.getElementById('btn').onclick=start;
+// idle draw
+S={t:0,score:0,combo:1,lives:3,px:W/2,pw:110,goldW:44,ball:{x:W/2,y:120,vy:0,kind:'normal',state:'fall',wt:0},parts:[],pop:'',popT:0,over:false,shake:0}; draw();
+</script></body></html>
