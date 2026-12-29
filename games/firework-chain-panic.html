@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>FIREWORK CHAIN PANIC! — Day 84</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif;color:#fff;overflow:hidden}
+h1{font-size:20px;margin:8px;color:#ffd700;text-shadow:0 0 12px #ff66cc}
+#hud{display:flex;gap:14px;font-size:15px;font-weight:bold;margin:4px;flex-wrap:wrap;justify-content:center}
+canvas{background:linear-gradient(#0b0b2a,#1a0b2e);border:2px solid #ff66cc;border-radius:8px;touch-action:none;max-width:96vw;cursor:crosshair}
+button{background:#ffd700;color:#111;border:0;padding:10px 22px;font-size:16px;font-weight:bold;border-radius:8px;cursor:pointer;margin:6px}
+#msg{font-size:14px;min-height:20px;color:#7df9ff}
+</style></head><body>
+<h1>🎆 FIREWORK CHAIN PANIC!</h1>
+<div id="hud"><span id="score">Score 0</span><span id="chain">Chain x1</span><span id="lives">❤️❤️❤️</span><span id="time">60s</span><span id="best">Best 0</span></div>
+<div id="msg">Tap one. Chain them all!</div>
+<canvas id="c" width="420" height="560"></canvas>
+<button id="btn">▶ START</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=420,H=560;
+let S=null,raf=null,last=0,pointer={x:W/2,y:H/2,down:false};
+const bestKey='fcp_best',skinKey='fcp_skin';
+let best=+(localStorage.getItem(bestKey)||0),skin=localStorage.getItem(skinKey)||'';
+document.getElementById('best').textContent='Best '+best;
+function beep(f,d=0.08,type='square',v=0.05){try{const a=beep.a||(beep.a=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);}catch(e){}}
+function newGame(){S={t:0,left:60,score:0,combo:1,maxChain:0,lives:3,shells:[],parts:[],rings:[],pop:'',popT:0,over:false,spawn:0,shake:0,goldWarned:false,bombWarned:false,confetti:[]};for(let i=0;i<24;i++)S.confetti.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,c:['#ffd700','#ff66cc','#7df9ff'][i%3]});spawnShell();spawnShell();loop();}
+function spawnShell(){
+ const t=S?S.t:0; let kind='normal';
+ const r=Math.random();
+ if(t>=40&&r<0.10)kind='gold'; else if(t>=25&&r<0.30)kind='bomb';
+ const cols=['#7df9ff','#ff9ff3','#aaffaa','#ffe27a'];
+ S.shells.push({x:30+Math.random()*(W-60),y:H+30,vy:-(55+t*1.8+Math.random()*40),vx:(Math.random()-0.5)*30,kind,col:cols[Math.floor(Math.random()*cols.length)],r:kind==='gold'?19:23,ph:Math.random()*6,chainT:-1,face:kind==='bomb'?'😠':kind==='gold'?'🤩':'😀'});
+ if(kind==='gold'&&!S.goldWarned){S.goldWarned=true;S.pop='GOLDEN ONE!';S.popT=0.9;}
+ if(kind==='bomb'&&!S.bombWarned){S.bombWarned=true;S.pop='RED = NO!';S.popT=0.9;}
+}
+function burstShell(sh,chain){
+ // remove handled by caller marking
+ const pts=sh.kind==='gold'?50:10;
+ const mult=Math.max(1,chain);
+ S.score+=pts*mult; S.maxChain=Math.max(S.maxChain,chain);
+ S.pop=chain>1?('CHAIN x'+chain+'! +'+(pts*mult)):(sh.kind==='gold'?'GOLDEN! +50':'POP! +10'); S.popT=0.8;
+ beep(sh.kind==='gold'?980:520+chain*60,0.09,'sine',0.07);
+ for(let i=0;i<20;i++)S.parts.push({x:sh.x,y:sh.y,vx:(Math.random()-0.5)*300,vy:(Math.random()-0.5)*300,life:0.5+Math.random()*0.4,col:sh.kind==='gold'?'#ffd700':sh.col});
+ S.rings.push({x:sh.x,y:sh.y,r:10,life:0.25});
+ // chain to neighbours
+ let chained=0,nearMiss=false;
+ for(const o of S.shells){ if(o===sh||o.chainT>=0||o.dead)continue; const d=Math.hypot(o.x-sh.x,o.y-sh.y); if(o.kind!=='bomb'&&d<=78){o.chainT=0.12; o.chainVal=chain+1; chained++;} else if(o.kind!=='bomb'&&d<=100) nearMiss=true; }
+ if(nearMiss&&chained===0){S.pop='SO CLOSE!';S.popT=0.8;}
+ if(S.score>=250&&!skin){skin='✨';localStorage.setItem(skinKey,'✨');}
+}
+function loop(){if(!S||S.over)return;update();draw();raf=requestAnimationFrame(loop);}
+function update(){
+ const now=performance.now()/1000,dt=Math.min(0.033,now-(last||now));last=now;
+ S.t+=dt;S.left=Math.max(0,60-S.t);
+ S.spawn-=dt; const interval=Math.max(0.38,0.85-S.t*0.008);
+ if(S.spawn<=0){spawnShell();S.spawn=interval;}
+ // shells
+ for(const sh of S.shells){
+   if(sh.chainT>=0){sh.chainT-=dt; if(sh.chainT<0&&!sh.dead){sh.dead=true; burstShell(sh,sh.chainVal||1);} continue;}
+   sh.y+=sh.vy*dt; sh.x+=sh.vx*dt; sh.ph+=dt*4;
+   // L12 auto-escalation already in vy; twist 12s: dodge pointer
+   if(S.t>=12&&sh.kind!=='bomb'){const d=Math.hypot(sh.x-pointer.x,sh.y-pointer.y); if(d<80&&d>1){sh.x+=(sh.x-pointer.x)/d*110*dt; sh.y+=(sh.y-pointer.y)/d*40*dt;}}
+   if(sh.kind==='gold')sh.x+=Math.sin(S.t*7+sh.ph)*110*dt;
+   sh.x=Math.max(20,Math.min(W-20,sh.x));
+ }
+ S.shells=S.shells.filter(sh=>!sh.dead&&sh.y>-40);
+ S.parts=S.parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;p.life-=dt;return p.life>0;});
+ S.rings=S.rings.filter(r=>{r.r+=260*dt;r.life-=dt;return r.life>0;});
+ for(const c of S.confetti){c.y+=18*dt;if(c.y>H)c.y=-5;}
+ if(S.popT>0)S.popT-=dt; if(S.shake>0)S.shake-=dt;
+ hud();
+ if(S.left<=0)gameOver();
+}
+function tapAt(x,y){
+ if(!S||S.over)return; pointer.x=x;pointer.y=y;
+ // find topmost shell hit
+ let hit=null; for(const sh of S.shells){if(Math.hypot(sh.x-x,sh.y-y)<=sh.r+10)hit=sh;}
+ // spark particles at tap
+ for(let i=0;i<6;i++)S.parts.push({x,y,vx:(Math.random()-0.5)*160,vy:(Math.random()-0.5)*160,life:0.25,col:skin?'#ffd700':'#fff'});
+ if(!hit)return;
+ if(hit.kind==='bomb'){hit.dead=true;S.lives--;S.shake=0.35;S.pop='BOOM! WRONG ONE!';S.popT=1;beep(130,0.25,'sawtooth',0.09);for(let i=0;i<26;i++)S.parts.push({x:hit.x,y:hit.y,vx:(Math.random()-0.5)*340,vy:(Math.random()-0.5)*340,life:0.6,col:'#ff3355'}); if(S.lives<=0)gameOver(); return;}
+ hit.dead=true; burstShell(hit,1);
+}
+function gameOver(){if(S.over)return;S.over=true;cancelAnimationFrame(raf);
+ if(S.score>best){best=S.score;localStorage.setItem(bestKey,best);}
+ const lines=['Midnight came. Your chain did not.','The crowd booed in fireworks.','2027 started without you.','One bomb. That is all it took.'];
+ const line=S.lives<=0?lines[3]:lines[Math.floor(Math.random()*3)];
+ const rank=S.score>=400?'PYRO LEGEND':S.score>=250?'CHAIN MASTER':S.score>=120?'SPARKLER PRO':'BACKYARD DUD';
+ draw();ctx.fillStyle='rgba(0,0,0,0.74)';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#ffd700';ctx.font='bold 26px Arial';ctx.textAlign='center';ctx.fillText('GAME OVER',W/2,H/2-54);
+ ctx.fillStyle='#fff';ctx.font='16px Arial';ctx.fillText(line,W/2,H/2-22);
+ ctx.fillText('Score '+S.score+'  •  Best '+best,W/2,H/2+8);
+ ctx.fillText(rank+'  •  Max chain x'+Math.max(1,S.maxChain)+(skin?'  •  Unlocked '+skin:''),W/2,H/2+34);
+ const b=document.getElementById('btn');b.textContent='↻ ONE MORE TRY';b.style.display='inline-block';
+ document.getElementById('msg').textContent='Tap copy result below, then retry!';
+ const cp=document.createElement('button');cp.textContent='📋 COPY RESULT';cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText('I scored '+S.score+' ('+rank+') in FIREWORK CHAIN PANIC! '+line+' https://tuannx.github.io/daily-mini-games/games/firework-chain-panic.html');cp.textContent='COPIED!';};
+ b.parentNode.insertBefore(cp,b.nextSibling);setTimeout(()=>cp.remove(),8000);
+ hud();
+}
+function hud(){document.getElementById('score').textContent='Score '+S.score;document.getElementById('chain').textContent='Max x'+Math.max(1,S.maxChain);document.getElementById('lives').textContent='❤️'.repeat(Math.max(0,S.lives));document.getElementById('time').textContent=Math.ceil(S.left)+'s';document.getElementById('best').textContent='Best '+Math.max(best,S.score);}
+function draw(){
+ ctx.save();if(S.shake>0)ctx.translate((Math.random()-0.5)*8,(Math.random()-0.5)*8);
+ // city + confetti background
+ ctx.fillStyle='#141438';for(let i=0;i<6;i++){const bx=i*72;ctx.fillRect(bx,H-110-((i*37)%40),58,130);ctx.fillStyle='#ffd70088';for(let wnd=0;wnd<3;wnd++)ctx.fillRect(bx+10+((wnd*13)%30),H-90+wnd*22,7,7);ctx.fillStyle='#141438';}
+ for(const c of S.confetti){ctx.fillStyle=c.c;ctx.fillRect(c.x,c.y,c.s*2,c.s);}
+ // moon clock: hands spin faster with t
+ ctx.save();ctx.translate(W-42,42);ctx.fillStyle='#f5f0c8';ctx.beginPath();ctx.arc(0,0,24,0,7);ctx.fill();const ang=S.t*0.8;ctx.strokeStyle='#333';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(ang)*16,Math.sin(ang)*16);ctx.stroke();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(ang*3)*11,Math.sin(ang*3)*11);ctx.stroke();ctx.restore();
+ // crowd
+ for(let i=0;i<14;i++){const cx=15+i*30;ctx.beginPath();ctx.arc(cx,H-16+Math.abs(Math.sin(S.t*3+i))*3,7,0,7);ctx.fillStyle=i%2?'#334':'#445';ctx.fill();}
+ // rings
+ for(const r of S.rings){ctx.globalAlpha=Math.max(0,r.life*3);ctx.strokeStyle='#ffd700';ctx.lineWidth=3;ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,7);ctx.stroke();}ctx.globalAlpha=1;
+ // shells: 6+ object families in draw: shells, gold, bomb, particles, crowd, moon-clock, confetti
+ for(const sh of S.shells){
+   const sq=1+Math.sin(sh.ph)*0.10;
+   ctx.save();ctx.translate(sh.x,sh.y);ctx.scale(sq,1/sq);
+   ctx.shadowBlur=sh.kind==='bomb'?0:18;ctx.shadowColor=sh.kind==='gold'?'#ffd700':sh.col;
+   ctx.fillStyle=sh.kind==='bomb'?'#222':sh.kind==='gold'?'#ffd700':sh.col;
+   ctx.beginPath();ctx.arc(0,0,sh.r,0,7);ctx.fill();ctx.shadowBlur=0;
+   if(sh.kind==='bomb'){ctx.fillStyle='#ff3355';ctx.beginPath();ctx.arc(0,0,sh.r-6,0,7);ctx.fill();}
+   ctx.font='19px Arial';ctx.textAlign='center';ctx.fillText(sh.face,0,7);
+   if(sh.kind==='gold')ctx.fillText('👑',0,-sh.r-2);
+   ctx.restore();
+ }
+ for(const p of S.parts){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.col||'#fff';ctx.fillRect(p.x,p.y,4,4);}ctx.globalAlpha=1;
+ // pointer spark (player object)
+ ctx.font='20px Arial';ctx.textAlign='center';ctx.fillText(skin||'🧨',pointer.x,pointer.y+6);
+ if(S.popT>0&&S.pop){ctx.fillStyle='#ffd700';ctx.font='bold 22px Arial';ctx.textAlign='center';ctx.fillText(S.pop,W/2,88);}
+ if(S.t<3){ctx.fillStyle='#fff';ctx.font='bold 20px Arial';ctx.textAlign='center';ctx.fillText('Tap one. Chain them all!',W/2,130);}
+ ctx.restore();
+}
+function pos(e){const r=cv.getBoundingClientRect();const src=e.touches?e.touches[0]:e;return{x:(src.clientX-r.left)*(W/r.width),y:(src.clientY-r.top)*(H/r.height)};}
+cv.addEventListener('mousemove',e=>{const p=pos(e);pointer.x=p.x;pointer.y=p.y;});
+cv.addEventListener('mousedown',e=>{const p=pos(e);tapAt(p.x,p.y);});
+cv.addEventListener('touchstart',e=>{e.preventDefault();const p=pos(e);tapAt(p.x,p.y);},{passive:false});
+addEventListener('keydown',e=>{if(e.key===' '&&(!S||S.over))start();});
+function start(){document.getElementById('btn').style.display='none';last=0;newGame();}
+document.getElementById('btn').onclick=start;
+S={t:0,left:60,score:0,maxChain:0,lives:3,shells:[{x:W/2,y:H/2,vx:0,vy:0,kind:'normal',col:'#7df9ff',r:23,ph:0,chainT:-1,face:'😀'}],parts:[],rings:[],pop:'',popT:0,over:false,confetti:[],shake:0};draw();
+</script></body></html>

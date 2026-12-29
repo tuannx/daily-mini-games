@@ -744,5 +744,14 @@
   "mechanic": "Ball-drop gold-zone catcher (ball auto-falls faster, gold zone shrinks, fake-drop telegraph, red ball + fleeing golden ball)",
   "tagline": "Catch the glow in the gold. At 12s it fakes the drop — and the red one bites.",
   "title": "DON'T DROP THE BALL!"
+ },
+ {
+  "date": "2026-12-29",
+  "day": 84,
+  "emoji": "🎆",
+  "file": "games/firework-chain-panic.html",
+  "mechanic": "Chain-reaction firework tapper (tap one shell, burst chains neighbours; shells dodge at 12s, bomb shells at 25s, fleeing golden at 40s)",
+  "tagline": "Tap ONE firework. Chain them all. The red one is NOT your friend.",
+  "title": "FIREWORK CHAIN PANIC!"
  }
 ]
