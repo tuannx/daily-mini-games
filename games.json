@@ -753,5 +753,14 @@
   "mechanic": "Chain-reaction firework tapper (tap one shell, burst chains neighbours; shells dodge at 12s, bomb shells at 25s, fleeing golden at 40s)",
   "tagline": "Tap ONE firework. Chain them all. The red one is NOT your friend.",
   "title": "FIREWORK CHAIN PANIC!"
+ },
+ {
+  "date": "2026-12-30",
+  "day": 85,
+  "emoji": "🍾",
+  "file": "games/cork-it-at-midnight.html",
+  "mechanic": "Hold-to-shake cork shooter (aim swings, balloons dodge, drunk aim)",
+  "tagline": "Hold to shake. Release at the glow. At 25s your aim gets drunk.",
+  "title": "CORK IT AT MIDNIGHT!"
  }
 ]

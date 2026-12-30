@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>CORK IT AT MIDNIGHT! — Day 85</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif;color:#fff;overflow:hidden}
+h1{font-size:20px;margin:8px;color:#ffd700;text-shadow:0 0 12px #ff66cc}
+#hud{display:flex;gap:14px;font-size:15px;font-weight:bold;margin:4px;flex-wrap:wrap;justify-content:center}
+canvas{background:linear-gradient(#0b0b2a,#1a0b2e);border:2px solid #ff66cc;border-radius:8px;touch-action:none;max-width:96vw;cursor:pointer}
+button{background:#ffd700;color:#111;border:0;padding:10px 22px;font-size:16px;font-weight:bold;border-radius:8px;cursor:pointer;margin:6px}
+#msg{font-size:14px;min-height:20px;color:#7df9ff}
+</style></head><body>
+<h1>🍾 CORK IT AT MIDNIGHT!</h1>
+<div id="hud"><span id="score">Score 0</span><span id="next">Next 🎈10</span><span id="lives">❤️❤️❤️</span><span id="time">60s</span><span id="best">Best 0</span></div>
+<div id="msg">Hold to shake. Release to POP!</div>
+<canvas id="c" width="420" height="560"></canvas>
+<button id="btn">▶ START</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=420,H=560,BX=210,BY=478;
+let S=null,raf=null,last=0,holding=false;
+const bestKey='cim_best',skinKey='cim_skin';
+let best=+(localStorage.getItem(bestKey)||0),skin=localStorage.getItem(skinKey)||'';
+document.getElementById('best').textContent='Best '+best;
+function beep(f,d=0.08,type='square',v=0.05){try{const a=beep.a||(beep.a=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);}catch(e){}}
+function newGame(){S={t:0,left:60,score:0,combo:0,lives:3,next:10,power:0,aim:0,corks:[],balloons:[],parts:[],pop:'',popT:0,over:false,spawn:0,shake:0,confetti:[],goldAt:42,angryWarned:false,dodgeWarned:false};for(let i=0;i<26;i++)S.confetti.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,c:['#ffd700','#ff66cc','#7df9ff'][i%3]});for(let i=0;i<4;i++)spawnBalloon(true);loop();}
+function spawnBalloon(anywhere){
+ const t=S?S.t:0;let kind='decoy';const r=Math.random();
+ if(t>=40&&r<0.09)kind='gold';else if(t>=25&&r<0.26)kind='angry';
+ // ensure exactly one target exists
+ const hasTarget=S.balloons.some(b=>b.kind==='target');
+ let num=1+Math.floor(Math.random()*10);
+ if(kind==='decoy'&&!hasTarget){kind='target';num=S.next;}
+ if(kind==='target'&&hasTarget)kind='decoy';
+ if(kind==='target')num=S.next;
+ if(num===S.next&&kind==='decoy')num=(num%10)+1;
+ const cols=['#ff9ff3','#7df9ff','#aaffaa','#ffe27a','#c9a7ff'];
+ S.balloons.push({x:36+Math.random()*(W-72),y:anywhere?60+Math.random()*260:-30,vy:14+Math.random()*20,vx:(Math.random()-0.5)*24,kind,num,col:kind==='gold'?'#ffd700':kind==='angry'?'#ff3355':cols[Math.floor(Math.random()*cols.length)],r:kind==='gold'?19:24,ph:Math.random()*6,nearDone:false});
+ if(kind==='angry'&&!S.angryWarned){S.angryWarned=true;S.pop='RED = NO!';S.popT=0.9;}
+}
+function loop(){if(!S||S.over)return;update();draw();raf=requestAnimationFrame(loop);}
+function aimAngle(){let a=Math.sin(S.t*1.7)*0.95;if(S.t>=25)a+=Math.sin(S.t*5.3)*0.22;return a;}
+function update(){
+ const now=performance.now()/1000,dt=Math.min(0.033,now-(last||now));last=now;
+ S.t+=dt;S.left=Math.max(0,60-S.t);S.aim=aimAngle();
+ if(holding&&!S.corks.length){S.power=Math.min(1,S.power+dt/1.1);if(Math.random()<0.5)S.parts.push({x:BX+(Math.random()-0.5)*26,y:BY-52,vx:(Math.random()-0.5)*40,vy:-40-Math.random()*40,life:0.3,col:'#fff'});}
+ S.spawn-=dt;if(S.spawn<=0){spawnBalloon(false);S.spawn=0.9;}
+ if(S.t>=12&&!S.dodgeWarned){S.dodgeWarned=true;S.pop='THEY DODGE NOW!';S.popT=0.9;}
+ // balloons drift down slowly, sway; exit bottom -> respawn top (target exiting just re-enters)
+ for(const b of S.balloons){
+   b.y+=b.vy*dt;b.x+=b.vx*dt+Math.sin(S.t*2+b.ph)*18*dt;b.ph+=dt*4;
+   if(b.kind==='gold')b.x+=Math.sin(S.t*7+b.ph)*120*dt;
+   // twist 12s: balloons dodge a flying cork
+   if(S.t>=12&&b.kind!=='angry'){for(const k of S.corks){const d=Math.hypot(b.x-k.x,b.y-k.y);if(d<85&&d>1){b.x+=(b.x-k.x)/d*130*dt;b.y+=(b.y-k.y)/d*50*dt;}}}
+   b.x=Math.max(24,Math.min(W-24,b.x));if(b.y>H-120)b.y=-30;
+ }
+ // corks
+ for(const k of S.corks){
+   k.x+=k.vx*dt;k.y+=k.vy*dt;k.vy+=520*dt;k.rot+=dt*9;
+   if(k.x<8){k.x=8;k.vx*=-0.7;}if(k.x>W-8){k.x=W-8;k.vx*=-0.7;}
+   // near miss on target
+   for(const b of S.balloons){if(b.kind==='target'&&!k.nearDone){const d=Math.hypot(b.x-k.x,b.y-k.y);if(d>b.r+10&&d<b.r+36){k.nearDone=true;S.pop='SO CLOSE!';S.popT=0.7;}}}
+   // collisions
+   for(const b of S.balloons){if(b.dead)continue;if(Math.hypot(b.x-k.x,b.y-k.y)<=b.r+8){b.dead=true;k.dead=true;hitBalloon(b);break;}}
+   if(k.y<-20||k.y>H+20){if(!k.dead&&k.flew){S.combo=0;S.pop='MISS!';S.popT=0.6;}k.dead=true;}
+ }
+ S.corks=S.corks.filter(k=>!k.dead);
+ S.balloons=S.balloons.filter(b=>!b.dead);
+ if(!S.balloons.some(b=>b.kind==='target'))spawnBalloon(false);
+ S.parts=S.parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=200*dt;p.life-=dt;return p.life>0;});
+ for(const c of S.confetti){c.y+=18*dt;if(c.y>H)c.y=-5;}
+ if(S.popT>0)S.popT-=dt;if(S.shake>0)S.shake-=dt;
+ hud();
+ if(S.left<=0)gameOver();
+}
+function hitBalloon(b){
+ for(let i=0;i<18;i++)S.parts.push({x:b.x,y:b.y,vx:(Math.random()-0.5)*300,vy:(Math.random()-0.5)*300,life:0.5,col:b.col});
+ if(b.kind==='angry'){S.lives--;S.combo=0;S.shake=0.35;S.pop='BOOM! WRONG ONE!';S.popT=1;beep(130,0.25,'sawtooth',0.09);if(S.lives<=0)gameOver();return;}
+ if(b.kind==='gold'){S.score+=50;S.pop='GOLDEN! +50';S.popT=0.9;beep(980,0.12,'sine',0.08);return;}
+ if(b.kind==='target'){
+   S.combo++;const pts=10*S.combo;S.score+=pts;S.pop='POP '+b.num+'! +'+pts;S.popT=0.8;beep(520+S.combo*60,0.09,'sine',0.07);
+   S.next--;if(S.next<1){S.next=10;S.score+=30;S.pop='MIDNIGHT! +30';S.popT=1;beep(880,0.2,'sine',0.09);for(let i=0;i<40;i++)S.parts.push({x:W/2,y:120,vx:(Math.random()-0.5)*420,vy:(Math.random()-0.5)*420,life:0.8,col:['#ffd700','#ff66cc','#7df9ff'][i%3]});}
+   if(S.score>=200&&!skin){skin='🎩';localStorage.setItem(skinKey,'🎩');}
+   return;
+ }
+ // decoy: no glow, sleepy face = obstacle family
+ S.combo=0;S.pop='WRONG ONE!';S.popT=0.7;beep(220,0.1,'square',0.06);
+}
+function release(){
+ if(!S||S.over)return;
+ if(S.corks.length){holding=false;return;}
+ holding=false;
+ const a=S.aim,sp=330+S.power*430;
+ S.corks.push({x:BX+Math.sin(a)*44,y:BY-58-Math.cos(a)*10,vx:Math.sin(a)*sp,vy:-Math.cos(a)*sp,rot:0,flew:true,nearDone:false});
+ S.shake=Math.max(S.shake,S.power*0.25);beep(180+S.power*300,0.12,'sawtooth',0.07);
+ for(let i=0;i<10;i++)S.parts.push({x:BX,y:BY-56,vx:(Math.random()-0.5)*180,vy:-Math.random()*120,life:0.35,col:'#fff'});
+ S.power=0;
+}
+function gameOver(){if(!S||S.over)return;S.over=true;cancelAnimationFrame(raf);
+ if(S.score>best){best=S.score;localStorage.setItem(bestKey,best);}
+ const lines=['Midnight came. Your cork did not.','The bottle kept the cork. Coward.','2027 started. You were still shaking.','The red balloon sends its regards.'];
+ const line=S.lives<=0?lines[3]:lines[Math.floor(Math.random()*3)];
+ const rank=S.score>=400?'CORK LEGEND':S.score>=220?'MIDNIGHT POPPER':S.score>=110?'FIZZ APPRENTICE':'PROFESSIONAL SHAKER';
+ draw();ctx.fillStyle='rgba(0,0,0,0.74)';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#ffd700';ctx.font='bold 26px Arial';ctx.textAlign='center';ctx.fillText('GAME OVER',W/2,H/2-54);
+ ctx.fillStyle='#fff';ctx.font='16px Arial';ctx.fillText(line,W/2,H/2-22);
+ ctx.fillText('Score '+S.score+'  •  Best '+best,W/2,H/2+8);
+ ctx.fillText(rank+(skin?'  •  Unlocked '+skin:''),W/2,H/2+34);
+ const b=document.getElementById('btn');b.textContent='↻ ONE MORE TRY';b.style.display='inline-block';
+ document.getElementById('msg').textContent='Tap copy result below, then retry!';
+ const cp=document.createElement('button');cp.textContent='📋 COPY RESULT';cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText('I scored '+S.score+' ('+rank+') in CORK IT AT MIDNIGHT! '+line+' https://tuannx.github.io/daily-mini-games/games/cork-it-at-midnight.html');cp.textContent='COPIED!';};
+ b.parentNode.insertBefore(cp,b.nextSibling);setTimeout(()=>cp.remove(),8000);
+ hud();
+}
+function hud(){document.getElementById('score').textContent='Score '+S.score;document.getElementById('next').textContent='Next 🎈'+S.next+(S.combo>1?'  Combo x'+S.combo:'');document.getElementById('lives').textContent='❤️'.repeat(Math.max(0,S.lives));document.getElementById('time').textContent=Math.ceil(S.left)+'s';document.getElementById('best').textContent='Best '+Math.max(best,S.score);}
+function draw(){
+ ctx.save();if(S.shake>0)ctx.translate((Math.random()-0.5)*8,(Math.random()-0.5)*8);
+ ctx.fillStyle='#141438';for(let i=0;i<6;i++){const bx=i*72;ctx.fillRect(bx,H-100-((i*37)%40),58,120);ctx.fillStyle='#ffd70088';for(let wnd=0;wnd<3;wnd++)ctx.fillRect(bx+10+((wnd*13)%30),H-80+wnd*22,7,7);ctx.fillStyle='#141438';}
+ for(const c of S.confetti){ctx.fillStyle=c.c;ctx.fillRect(c.x,c.y,c.s*2,c.s);}
+ // moon clock
+ ctx.save();ctx.translate(W-42,42);ctx.fillStyle='#f5f0c8';ctx.beginPath();ctx.arc(0,0,24,0,7);ctx.fill();const ang=S.t*0.8;ctx.strokeStyle='#333';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(ang)*16,Math.sin(ang)*16);ctx.stroke();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(ang*3)*11,Math.sin(ang*3)*11);ctx.stroke();ctx.restore();
+ // streamers
+ ctx.strokeStyle='#ff66cc66';ctx.lineWidth=3;for(let i=0;i<4;i++){ctx.beginPath();ctx.moveTo(i*110+20,0);ctx.quadraticCurveTo(i*110+50,40+Math.sin(S.t*2+i)*8,i*110+30,74);ctx.stroke();}
+ // aim guide
+ if(S&&!S.corks.length){ctx.save();ctx.translate(BX,BY-58);ctx.rotate(S.aim);ctx.strokeStyle='#ffd700aa';ctx.setLineDash([5,7]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-70-S.power*50);ctx.stroke();ctx.restore();}
+ // balloons: target glows (only collectible glow), decoy sleepy, angry red, gold crowned fleeing
+ for(const b of S.balloons){
+   const sq=1+Math.sin(b.ph)*0.09;
+   ctx.save();ctx.translate(b.x,b.y);ctx.scale(sq,1/sq);
+   if(b.kind==='target'||b.kind==='gold'){ctx.shadowBlur=20;ctx.shadowColor='#ffd700';}
+   ctx.fillStyle=b.col;ctx.beginPath();ctx.arc(0,0,b.r,0,7);ctx.fill();ctx.shadowBlur=0;
+   ctx.strokeStyle='#ffffff55';ctx.beginPath();ctx.moveTo(0,b.r);ctx.quadraticCurveTo(4,b.r+12,-3,b.r+22);ctx.stroke();
+   ctx.fillStyle='#111';ctx.font='bold 15px Arial';ctx.textAlign='center';
+   if(b.kind==='angry')ctx.fillText('😠',0,6);
+   else if(b.kind==='gold'){ctx.fillText('🤩',0,6);ctx.fillText('👑',0,-b.r-2);}
+   else if(b.kind==='target')ctx.fillText(b.num,0,6);
+   else ctx.fillText('😴',0,6);
+   ctx.restore();
+ }
+ // corks
+ for(const k of S.corks){ctx.save();ctx.translate(k.x,k.y);ctx.rotate(k.rot);ctx.fillStyle='#e8c07a';ctx.fillRect(-6,-10,12,20);ctx.fillStyle='#c0392b';ctx.fillRect(-6,-10,12,5);ctx.font='10px Arial';ctx.fillText('😵',-6,4);ctx.restore();}
+ // particles
+ for(const p of S.parts){ctx.globalAlpha=Math.max(0,p.life*2);ctx.fillStyle=p.col;ctx.fillRect(p.x,p.y,4,4);}ctx.globalAlpha=1;
+ // bottle hero: swells + shakes while charging, strained face; party hat unlock
+ const swell=1+S.power*0.16,wob=holding?Math.sin(S.t*40)*S.power*4:0;
+ ctx.save();ctx.translate(BX+wob,BY);ctx.scale(swell,1/Math.sqrt(swell));
+ if(skin)ctx.fillText(skin,-10,-92);
+ ctx.fillStyle='#0f7a3d';ctx.fillRect(-17,-46,34,52);ctx.fillRect(-7,-64,14,20);
+ ctx.fillStyle='#ffd700';ctx.fillRect(-17,-46,34,8);
+ ctx.fillStyle='#fff';ctx.font='20px Arial';ctx.textAlign='center';ctx.fillText(holding?(S.power>0.8?'🥵':'😬'):'😎',0,-18);
+ ctx.restore();
+ // fizz meter
+ ctx.fillStyle='#333';ctx.fillRect(BX-52,BY+16,104,10);ctx.fillStyle=S.power>0.8?'#ff3355':'#ffd700';ctx.fillRect(BX-52,BY+16,104*S.power,10);
+ // crowd
+ for(let i=0;i<14;i++){const cx=15+i*30;ctx.beginPath();ctx.arc(cx,H-14+Math.abs(Math.sin(S.t*3+i))*3,7,0,7);ctx.fillStyle=i%2?'#334':'#445';ctx.fill();}
+ if(S.popT>0&&S.pop){ctx.fillStyle='#ffd700';ctx.font='bold 22px Arial';ctx.textAlign='center';ctx.fillText(S.pop,W/2,86);}
+ ctx.restore();
+}
+function startHold(e){if(e)e.preventDefault();if(!S||S.over)return;holding=true;}
+cv.addEventListener('pointerdown',startHold);
+window.addEventListener('pointerup',()=>{if(holding)release();});
+cv.addEventListener('touchstart',startHold,{passive:false});
+window.addEventListener('touchend',()=>{if(holding)release();});
+window.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();startHold();}});
+window.addEventListener('keyup',e=>{if(e.code==='Space'&&holding)release();});
+document.getElementById('btn').onclick=function(){this.style.display='none';document.querySelectorAll('button').forEach(x=>{if(x.textContent.includes('COPY'))x.remove();});newGame();};
+// idle preview
+S={t:0,left:60,score:0,combo:0,lives:3,next:10,power:0,aim:0,corks:[],balloons:[],parts:[],pop:'',popT:0,over:false,spawn:0,shake:0,confetti:[],goldAt:42,angryWarned:false,dodgeWarned:false};for(let i=0;i<20;i++)S.confetti.push({x:Math.random()*W,y:Math.random()*H,s:2,c:'#ffd700'});spawnBalloon(true);draw();
+</script></body></html>
