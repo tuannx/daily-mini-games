@@ -22,15 +22,17 @@
   .meta{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
   .tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;border:1px solid rgba(255,255,255,.14);padding:4px 9px;border-radius:999px;color:#cbd5e1}
   .day{color:var(--neon);border-color:rgba(34,211,238,.5)}
-  .empty{margin-top:30px;color:#64748b}
-  footer{margin-top:44px;font-size:13px;color:#64748b;line-height:1.6}
+  .empty{margin-top:30px;color:#94a3b8}
+  footer{margin-top:44px;font-size:13px;color:#94a3b8;line-height:1.6}
+  :focus-visible{outline:2px solid var(--neon);outline-offset:3px}
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Daily Mini-Games 🎮</h1>
   <p class="sub">One tiny browser game, built and published <b>every single day</b>. No downloads, no sign-ups — click and play. Same shell, new trending mechanic each day.</p>
-  <div id="count">Loading games…</div>
+  <div id="count" role="status" aria-live="polite">Loading games…</div>
   <div class="grid" id="grid"></div>
   <p class="empty" id="empty" style="display:none">No games yet — check back tomorrow!</p>
   <footer>Built automatically by Muse for Xuan · Vanilla HTML5 Canvas, zero dependencies · Scores live in your browser only.</footer>
