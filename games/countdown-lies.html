@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>COUNTDOWN LIES! — Day 86</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif;color:#fff;overflow:hidden}
+h1{font-size:20px;margin:8px;color:#ffd700;text-shadow:0 0 12px #ff66cc}
+#hud{display:flex;gap:14px;font-size:15px;font-weight:bold;margin:4px;flex-wrap:wrap;justify-content:center}
+canvas{background:linear-gradient(#0b0b2a,#1a0b2e);border:2px solid #ff66cc;border-radius:8px;touch-action:none;max-width:96vw;cursor:pointer}
+button{background:#ffd700;color:#111;border:0;padding:10px 22px;font-size:16px;font-weight:bold;border-radius:8px;cursor:pointer;margin:6px;min-height:44px;min-width:44px}
+#msg{font-size:14px;min-height:20px;color:#7df9ff}
+button:focus-visible{outline:3px solid #7df9ff;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<h1>🪩 COUNTDOWN LIES!</h1>
+<div id="hud"><span id="score">Score 0</span><span id="next">Tap 🎈10</span><span id="lives">❤️❤️❤️</span><span id="time">60s</span><span id="best">Best 0</span></div>
+<div id="msg">Tap 10, 9, 8… in order!</div>
+<canvas id="c" width="420" height="560" aria-label="Countdown Lies game area"></canvas>
+<button id="btn">▶ START</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=420,H=560;
+let S=null,raf=null,last=0;
+const bestKey='cl86_best',skinKey='cl86_skin';
+let best=+(localStorage.getItem(bestKey)||0),skin=localStorage.getItem(skinKey)||'';
+document.getElementById('best').textContent='Best '+best;
+function beep(f,d=0.08,type='square',v=0.05){try{const a=beep.a||(beep.a=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);}catch(e){}}
+function newGame(){S={t:0,left:60,score:0,combo:0,lives:3,next:10,balls:[],parts:[],pop:'',popT:0,over:false,spawn:0,shake:0,confetti:[],lieWarned:false,rushWarned:false,goldSpawned:false};for(let i=0;i<26;i++)S.confetti.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2,c:['#ffd700','#ff66cc','#7df9ff'][i%3]});for(let i=0;i<5;i++)spawnBall(true);loop();}
+function spawnBall(anywhere){
+ const t=S.t,r=Math.random();let kind='num';
+ if(t>=25&&r<0.16)kind='dud';
+ if(t>=40&&!S.goldSpawned&&r<0.10){kind='gold';S.goldSpawned=true;}
+ let num=1+Math.floor(Math.random()*10);
+ // guarantee the needed number is on screen
+ const hasNext=S.balls.some(b=>b.kind==='num'&&b.num===S.next);
+ if(kind==='num'&&!hasNext)num=S.next;
+ const cols=['#ff9ff3','#7df9ff','#aaffaa','#ffe27a','#c9a7ff'];
+ S.balls.push({x:36+Math.random()*(W-72),y:anywhere?-20-Math.random()*300:-30,vy:55+Math.random()*35+t*0.9,vx:(Math.random()-0.5)*20,kind,num,shown:num,swapT:2+Math.random()*3,col:kind==='gold'?'#ffd700':kind==='dud'?'#ff3355':cols[num%cols.length],r:kind==='gold'?20:26,ph:Math.random()*6,lie:0});
+}
+function loop(){if(!S||S.over)return;update();draw();raf=requestAnimationFrame(loop);}
+function update(){
+ const now=performance.now()/1000,dt=Math.min(0.033,now-(last||now));last=now;
+ S.t+=dt;S.left=Math.max(0,60-S.t);
+ S.spawn-=dt;const rate=S.t>=50?0.55:0.95;if(S.spawn<=0){spawnBall(false);S.spawn=rate;}
+ if(S.t>=12&&!S.lieWarned){S.lieWarned=true;S.pop='NUMBERS LIE NOW!';S.popT=0.9;}
+ if(S.t>=50&&!S.rushWarned){S.rushWarned=true;S.pop='FINAL RUSH!';S.popT=0.9;}
+ for(const b of S.balls){
+  b.y+=b.vy*dt;b.x+=b.vx*dt+Math.sin(S.t*2+b.ph)*14*dt;b.ph+=dt*4;
+  if(b.kind==='gold')b.x+=Math.sin(S.t*6+b.ph)*110*dt;
+  // twist from 12s: number balls swap their shown value mid-fall (still glowing+happy = still collectible family, only the VALUE lies)
+  if(b.kind==='num'&&S.t>=12){b.swapT-=dt;if(b.swapT<=0){b.lie=0.6;b.swapT=2.2+Math.random()*2.6;}if(b.lie>0){b.lie-=dt;if(b.lie<=0){b.num=1+Math.floor(Math.random()*10);b.shown=b.num;}}}
+  b.x=Math.max(26,Math.min(W-26,b.x));
+  if(b.y>H+30){b.dead=true;if(b.kind==='num'&&b.num===S.next){/* missed target just respawns via guarantee */}}
+ }
+ S.balls=S.balls.filter(b=>!b.dead);
+ if(!S.balls.some(b=>b.kind==='num'&&b.num===S.next)&&S.t<58)spawnBall(false);
+ S.parts=S.parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;p.life-=dt;return p.life>0;});
+ for(const c of S.confetti){c.y+=18*dt;if(c.y>H)c.y=-5;}
+ if(S.popT>0)S.popT-=dt;if(S.shake>0)S.shake-=dt;
+ hud();if(S.left<=0)gameOver();
+}
+function burst(x,y,col,n){for(let i=0;i<(n||16);i++)S.parts.push({x,y,vx:(Math.random()-0.5)*320,vy:(Math.random()-0.5)*320,life:0.55,col});}
+function tap(x,y){
+ if(!S||S.over)return;
+ // topmost ball first
+ for(let i=S.balls.length-1;i>=0;i--){const b=S.balls[i];if(Math.hypot(b.x-x,b.y-y)<=b.r+8){
+   b.dead=true;burst(b.x,b.y,b.col);
+   if(b.kind==='dud'){S.lives--;S.combo=0;S.shake=0.35;S.pop='BOOM! DUD!';S.popT=0.9;beep(120,0.25,'sawtooth',0.09);if(S.lives<=0)gameOver();return;}
+   if(b.kind==='gold'){S.score+=50;S.pop='GOLDEN 2027! +50';S.popT=0.9;beep(980,0.14,'sine',0.08);return;}
+   if(b.num===S.next){S.combo++;const pts=10*S.combo;S.score+=pts;S.pop='POP '+b.num+'! +'+pts;S.popT=0.7;beep(500+S.combo*55,0.09,'sine',0.07);
+     S.next--;if(S.next<1){S.next=10;S.score+=30;S.pop='MIDNIGHT! +30';S.popT=1;beep(880,0.22,'sine',0.09);burst(W/2,110,'#ffd700',42);}
+     if(S.score>=200&&!skin){skin='🎩';localStorage.setItem(skinKey,'🎩');}
+   } else { // wrong number: near-miss if it is next-next
+     S.combo=0;S.lives--;S.shake=0.25;S.pop=(b.num===S.next-1)?'SO CLOSE!':'WRONG NUMBER!';S.popT=0.8;beep(210,0.12,'square',0.07);if(S.lives<=0)gameOver();
+   }
+   S.balls=S.balls.filter(bb=>!bb.dead);return;
+ }}
+ // tapped empty sky: tiny fizzle, no penalty
+ burst(x,y,'#ffffff',4);
+}
+function gameOver(){if(!S||S.over)return;S.over=true;cancelAnimationFrame(raf);
+ if(S.score>best){best=S.score;localStorage.setItem(bestKey,best);}
+ const lines=['Midnight came. You tapped an 11.','The ball dropped. So did you.','2027 started without your permission.','The dud sends its regards.'];
+ const line=S.lives<=0?lines[Math.floor(Math.random()*lines.length)]:lines[1];
+ const rank=S.score>=400?'COUNTDOWN LEGEND':S.score>=220?'MIDNIGHT TAPPER':S.score>=110?'FIZZ APPRENTICE':'PROFESSIONAL PANICKER';
+ draw();ctx.fillStyle='rgba(0,0,0,0.74)';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#ffd700';ctx.font='bold 26px Arial';ctx.textAlign='center';ctx.fillText('GAME OVER',W/2,H/2-54);
+ ctx.fillStyle='#fff';ctx.font='16px Arial';ctx.fillText(line,W/2,H/2-22);
+ ctx.fillText('Score '+S.score+'  •  Best '+best,W/2,H/2+8);
+ ctx.fillText(rank+(skin?'  •  Unlocked '+skin:''),W/2,H/2+34);
+ const b=document.getElementById('btn');b.textContent='↻ ONE MORE TRY';b.style.display='inline-block';
+ document.getElementById('msg').textContent='Tap copy result below, then retry!';
+ const cp=document.createElement('button');cp.textContent='📋 COPY RESULT';cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText('I scored '+S.score+' ('+rank+') in COUNTDOWN LIES! '+line+' https://tuannx.github.io/daily-mini-games/games/countdown-lies.html');cp.textContent='COPIED!';};
+ b.parentNode.insertBefore(cp,b.nextSibling);setTimeout(()=>cp.remove(),8000);hud();
+}
+function hud(){document.getElementById('score').textContent='Score '+S.score;document.getElementById('next').textContent='Tap 🎈'+S.next+(S.combo>1?'  Combo x'+S.combo:'');document.getElementById('lives').textContent='❤️'.repeat(Math.max(0,S.lives));document.getElementById('time').textContent=Math.ceil(S.left)+'s';document.getElementById('best').textContent='Best '+Math.max(best,S.score);}
+function face(x,y,r,kind,lie){
+ ctx.fillStyle='#111';ctx.beginPath();
+ if(kind==='dud'){ // angry: slanted brows + zigzag mouth
+   ctx.fillRect(x-11,y-9,8,3);ctx.fillRect(x+3,y-6,8,3);
+   ctx.arc(x-6,y-1,2.4,0,7);ctx.fill();ctx.beginPath();ctx.arc(x+6,y-1,2.4,0,7);ctx.fill();
+   ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-8,y+9);ctx.lineTo(x-3,y+5);ctx.lineTo(x+2,y+9);ctx.lineTo(x+7,y+5);ctx.stroke();
+ } else if(lie>0){ // dizzy lying face
+   ctx.font='bold 11px Arial';ctx.textAlign='center';ctx.fillText('><',x,y+2);
+ } else { // happy
+   ctx.arc(x-6,y-3,2.4,0,7);ctx.fill();ctx.beginPath();ctx.arc(x+6,y-3,2.4,0,7);ctx.fill();
+   ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y+2,r*0.42,0.15*Math.PI,0.85*Math.PI);ctx.stroke();
+ }
+}
+function draw(){
+ ctx.save();if(S.shake>0)ctx.translate((Math.random()-0.5)*8,(Math.random()-0.5)*8);
+ ctx.fillStyle='#141438';for(let i=0;i<6;i++){const bx=i*72;ctx.fillRect(bx,H-90-((i*37)%36),58,110);ctx.fillStyle=(Math.sin(S.t*3+i)>0)?'#ffd70088':'#7df9ff55';for(let wnd=0;wnd<3;wnd++)ctx.fillRect(bx+10+((wnd*13)%30),H-70+wnd*22,7,7);ctx.fillStyle='#141438';}
+ for(const c of S.confetti){ctx.fillStyle=c.c;ctx.fillRect(c.x,c.y,c.s*2,c.s);}
+ // panicking clock tower (background object with state)
+ ctx.save();ctx.translate(W/2,64);ctx.fillStyle='#22224a';ctx.fillRect(-26,-46,52,92);
+ ctx.fillStyle='#f5f0c8';ctx.beginPath();ctx.arc(0,-18,22,0,7);ctx.fill();
+ const panic=S.left<10?3:1,ang=S.t*0.9*panic;ctx.strokeStyle='#333';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,-18);ctx.lineTo(Math.cos(ang)*15,Math.sin(ang)*15-18);ctx.stroke();ctx.beginPath();ctx.moveTo(0,-18);ctx.lineTo(Math.cos(ang*3)*10,Math.sin(ang*3)*10-18);ctx.stroke();
+ ctx.fillStyle='#111';ctx.font='13px Arial';ctx.textAlign='center';ctx.fillText(S.left<10?'😱':'😐',0,32);ctx.restore();
+ for(const b of S.balls){
+   const sq=1+Math.sin(S.t*6+b.ph)*0.06;ctx.save();ctx.translate(b.x,b.y);ctx.scale(sq,1/sq);
+   if(b.kind!=='dud'){ctx.shadowColor=b.col;ctx.shadowBlur=b.lie>0?26:16;}
+   ctx.fillStyle=b.col;ctx.beginPath();ctx.arc(0,0,b.r,0,7);ctx.fill();ctx.shadowBlur=0;
+   if(b.kind==='gold'){ctx.fillStyle='#ffd700';ctx.font='15px Arial';ctx.textAlign='center';ctx.fillText('👑',0,-b.r-2);ctx.fillStyle='#111';ctx.font='bold 13px Arial';ctx.fillText('2027',0,5);}
+   else if(b.kind==='dud'){face(0,0,b.r,'dud',0);}
+   else{ctx.fillStyle='#111';ctx.font='bold 22px Arial';ctx.textAlign='center';ctx.fillText(b.lie>0?'?':b.num,0,3);face(0,10,b.r,'num',b.lie);}
+   ctx.restore();
+ }
+ for(const p of S.parts){ctx.globalAlpha=Math.max(0,p.life*1.8);ctx.fillStyle=p.col;ctx.fillRect(p.x-3,p.y-3,6,6);ctx.globalAlpha=1;}
+ if(skin){ctx.font='26px Arial';ctx.textAlign='left';ctx.fillText(skin,12,34);}
+ if(S.popT>0){ctx.fillStyle='#ffd700';ctx.font='bold 24px Arial';ctx.textAlign='center';ctx.fillText(S.pop,W/2,120);}
+ ctx.restore();
+}
+function pos(e){const r=cv.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return{x:(t.clientX-r.left)*(W/r.width),y:(t.clientY-r.top)*(H/r.height)};}
+cv.addEventListener('pointerdown',e=>{const p=pos(e);tap(p.x,p.y);});
+document.getElementById('btn').onclick=()=>{document.getElementById('btn').style.display='none';document.getElementById('msg').textContent='Tap 10, 9, 8… in order!';newGame();};
+</script></body></html>

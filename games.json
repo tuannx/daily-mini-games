@@ -762,5 +762,14 @@
   "mechanic": "Hold-to-shake cork shooter (aim swings, balloons dodge, drunk aim)",
   "tagline": "Hold to shake. Release at the glow. At 25s your aim gets drunk.",
   "title": "CORK IT AT MIDNIGHT!"
+ },
+ {
+  "date": "2026-12-31",
+  "day": 86,
+  "emoji": "🪩",
+  "file": "games/countdown-lies.html",
+  "mechanic": "Sequence-tap countdown (tap falling numbers 10→1 in order; numbers swap value mid-fall at 12s, dud bombs at 25s, fleeing golden 2027 at 40s)",
+  "tagline": "Tap 10 to 1 in order. At 12s the numbers start LYING about what they are.",
+  "title": "COUNTDOWN LIES!"
  }
 ]
