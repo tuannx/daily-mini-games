@@ -96,9 +96,10 @@ function burst(px,py,col,n){for(let i=0;i<(n||12);i++){const a=Math.random()*6.2
 function spawn(){
  const r=Math.random(),si=sizeIdx();
  const spd=55+S.t*1.1;
- if(r<.55){S.objs.push({k:'snack',e:Math.random()<.5?'🍩':'🍪',x:26+Math.random()*(W-52),y:-28,vy:spd*(0.8+Math.random()*.4),vx:(Math.random()-.5)*30,wob:Math.random()*6,flee:S.phase>=1,rb:Math.random()<0.015})} // RAINBOW snack: 1.5% jackpot spawn
+ /* per-game-craft-1 (2027-01-01): opening grace — measured: two different bots both died to hazards in 13-25s having eaten 3-4 snacks, because the full hazard table (38% of spawns) applied from second 0. First 6s are snacks only, lego joins at 6s, scissors at 11s; the phase escalations already own the late game. */
+ if(r<.55||S.t<6){S.objs.push({k:'snack',e:Math.random()<.5?'🍩':'🍪',x:26+Math.random()*(W-52),y:-28,vy:spd*(0.8+Math.random()*.4),vx:(Math.random()-.5)*30,wob:Math.random()*6,flee:S.phase>=1,rb:Math.random()<0.015})} // RAINBOW snack: 1.5% jackpot spawn
  else if(r<.62){S.objs.push({k:'gold',e:'🍩',x:26+Math.random()*(W-52),y:-28,vy:spd*1.05,vx:0,wob:Math.random()*6,flee:S.phase>=1})}
- else if(r<.82){S.objs.push({k:'lego',e:'🧱',x:26+Math.random()*(W-52),y:-30,vy:spd*(1.0+Math.random()*.3),vx:(Math.random()-.5)*24,wob:Math.random()*6})}
+ else if(r<.82||S.t<11){S.objs.push({k:'lego',e:'🧱',x:26+Math.random()*(W-52),y:-30,vy:spd*(1.0+Math.random()*.3),vx:(Math.random()-.5)*24,wob:Math.random()*6})}
  else{S.objs.push({k:'scissors',e:'✂️',x:26+Math.random()*(W-52),y:-30,vy:spd*1.2,vx:(Math.random()-.5)*40,wob:Math.random()*6,snap:0})}
 }
 function hitHazard(){
@@ -114,7 +115,7 @@ function endGame(win){
  if(window.LuxeFX&&win)LuxeFX.celebrate(S.px,S.py);
  if(window.LoopF){LoopF.endRun();LoopF.setPlaying(false);let g=document.getElementById('lfGamble');if(!g){g=document.createElement('div');g.id='lfGamble';document.getElementById('over').appendChild(g)}LoopF.renderGamble(g)}
  if(S.score>best)localStorage.setItem('se_best',S.score);
- const msgs=win?['FULL. BURPING. VICTORIOUS.','YOU ATE THE DESK. BASICALLY.']:['CHOKED ON A LEGO.','THE CAT SAT ON YOU.','SCISSORS WIN. YOU LOSE.'];
+ const msgs=win?['🪐 PLANET SIZE! FULL. BURPING. VICTORIOUS.','🪐 YOU GREW TO A PLANET. THE DESK NEVER STOOD A CHANCE.']:['CHOKED ON A LEGO.','THE CAT SAT ON YOU.','SCISSORS WIN. YOU LOSE.','TIME! THE PLANET STAYS UNEATEN... THIS TIME.'];
  document.getElementById('overmsg').textContent=msgs[Math.floor(Math.random()*msgs.length)];
  const r=S.score>=700?'🪐 PLANET EATER':S.score>=500?'🥇 MEGA MOUTH':S.score>=320?'🥈 CERTIFIED CHONK':S.score>=150?'🥉 SNACK VACUUM':'🌀 DUST BUNNY';
  document.getElementById('rank').textContent='Rank: '+r+' — Score '+S.score+' — Ate '+S.eaten+' — Size '+SIZES[sizeIdx()];
@@ -130,7 +131,7 @@ function loop(now){
  if(!S||S.over){draw();return}
  S.t+=dt;S.time=Math.max(0,S.tlim-S.t);
  document.getElementById('time').textContent=Math.ceil(S.time);
- if(S.time<=0){endGame(S.score>=150);draw();return}
+ if(S.time<=0){endGame(false);draw();return} /* per-game-craft-1: time-up is graded by rank, not a "win" — the only win is reaching PLANET (see eat branch) */
  const np=S.t>=40?3:S.t>=25?2:S.t>=12?1:0;
  if(np!==S.phase){S.phase=np;popup(np===1?'THE SNACKS RUN!':np===2?'IT BLOWS?!':'THE CAT IS HERE!');beep(520,.12)}
  if(S.comboT>0){S.comboT-=dt;if(S.comboT<=0)S.combo=0}
@@ -174,7 +175,8 @@ function loop(now){
    const dx=S.px-o.x,dy=S.py-o.y,d=Math.hypot(dx,dy)||1;
    if(o.flee&&(o.k==='snack'||o.k==='gold')&&d<110&&o.y>60){o.x-=dx/d*70*dt;o.y-=dy/d*40*dt} // snacks flee the vacuum
    // suction / blow
-   if(d<suckR&&d>1){const pull=S.blow>0?-190:230*(window.LoopF&&LoopF.owned('suction')?1.3:1); /* Super Suction (shop): stronger pull */ o.x+=dx/d*pull*dt*(1-d/suckR+.4);o.y+=dy/d*pull*dt*(1-d/suckR+.4)}
+   /* per-game-craft-1: suction no longer pulls HAZARDS at full strength. The vacuum is the player's core power; pulling lego/scissors into your own mouth at 230px/s made that power a liability (bots died in 13-25s). Hazards now drift at 30% pull — they still bend toward you, they just don't home in. */
+   if(d<suckR&&d>1){const pull=(S.blow>0?-190:230*(window.LoopF&&LoopF.owned('suction')?1.3:1))*((o.k==='lego'||o.k==='scissors')?0.3:1); o.x+=dx/d*pull*dt*(1-d/suckR+.4);o.y+=dy/d*pull*dt*(1-d/suckR+.4)}
    if(o.k==='scissors')o.snap+=dt*4;
    if((o.k==='lego'||o.k==='scissors')&&!o.nm&&d<64&&d>R+14){o.nm=true;popup('SO CLOSE!');S.score+=5;document.getElementById('score').textContent=S.score}
    if(d<R+12){
@@ -184,7 +186,9 @@ function loop(now){
        S.score+=gain;burst(o.x,o.y,o.k==='gold'?'#fbbf24':'#4ade80',o.k==='gold'?22:10);
        if(window.LuxeFX){if(o.rb)LuxeFX.jackpot(o.x,o.y);else if(o.k==='gold')LuxeFX.ring(o.x,o.y,'#f5d67b',64);else if(S.combo>=6)LuxeFX.burst(o.x,o.y,'#ffe9a8',8,2.5);}
        popup(o.rb?'🌈 RAINBOW! +30 🪙':o.k==='gold'?'GOLDEN! +50':'+'+gain);beep(o.k==='gold'||o.rb?980:600+S.combo*30,.07);o.dead=true;if(window.LoopF)LoopF.earn(o.rb?30:o.k==='gold'?5:1); // money loop: snack +1, gold +5, RAINBOW +30 coins
-       document.getElementById('score').textContent=S.score;document.getElementById('size').textContent=SIZES[sizeIdx()];
+       document.getElementById('score').textContent=S.score;document.getElementById('size').textContent=SIZES[sizeIdx()]+' '+S.eaten+'/32';
+       /* per-game-craft-1: goal integrity — the goal line says "Grow to PLANET size" but the win flag was score>=150 at time-up (about 15 snacks, size CHONKY). Reaching PLANET (32 eaten) now IS the win, the moment it happens. */
+       if(sizeIdx()>=4){endGame(true);return}
      } else {hitHazard();o.dead=true}
    }
    if(o.y>H+40||o.x<-50||o.x>W+50)o.dead=true;
