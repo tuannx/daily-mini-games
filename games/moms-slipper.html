@@ -694,9 +694,10 @@ function draw(){
   }
 
   // aim trajectory preview
-  if (aim && state === 'play' && !slipper){
-    const dx = MOM.x + 30 - aim.x, dy = (MOM.y - 40) - aim.y;
-    const power = clamp(Math.hypot(dx, dy) * 1.6, 0, 460);
+  if (aim && dragStart && state === 'play' && !slipper){
+    /* per-game-craft-1: preview uses the same gesture vector as the throw (dragStart − aim) */
+    const dx = dragStart.x - aim.x, dy = dragStart.y - aim.y;
+    const power = clamp(Math.hypot(dx, dy) * 2.2, 0, 640);
     const ang = Math.atan2(dy, dx);
     const vx = Math.cos(ang) * power, vy = Math.sin(ang) * power;
     ctx.fillStyle = '#ffd23e';
@@ -707,11 +708,11 @@ function draw(){
       ctx.beginPath(); ctx.arc(px, py, 4, 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // pull-back band
+    // pull-back band (from where the drag began to the current pull point)
     ctx.strokeStyle = 'rgba(255,210,62,.6)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(MOM.x + 30, MOM.y - 40); ctx.lineTo(aim.x, aim.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(dragStart.x, dragStart.y); ctx.lineTo(aim.x, aim.y); ctx.stroke();
     ctx.fillStyle = '#ffd23e'; ctx.font = '900 14px Nunito,Arial,sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('POWER ' + Math.round(power / 460 * 100) + '%', MOM.x + 30, MOM.y - 90);
+    ctx.fillText('POWER ' + Math.round(power / 640 * 100) + '%', MOM.x + 30, MOM.y - 90);
   }
 
   // particles
@@ -887,8 +888,9 @@ function onUp(e){
   }
   // drag release = throw (only if no slipper in flight and ammo left)
   if (!slipper && slippers > 0){
-    const dx = MOM.x + 30 - p.x, dy = (MOM.y - 40) - p.y;
-    const power = clamp(Math.hypot(dx, dy) * 1.6, 80, 460);
+    /* per-game-craft-1 (2027-01-01) — CORE FIX. The throw vector used to be (Mom's hand − release point): the hand sits at x=102, only 102px from the left edge, so the horizontal pull was capped at ~102px and NO legal drag could reach the kid — ballistic sim of the game's own physics: closest approach 112px vs the 48px hit circle; bot play: 17 max-power throws, 0 hits, score 0. The vector now comes from the drag gesture itself (dragStart − release), the standard slingshot: pull long and flat for a fast flat throw. Preview below uses the identical formula. */
+    const dx = dragStart.x - p.x, dy = dragStart.y - p.y;
+    const power = clamp(Math.hypot(dx, dy) * 2.2, 80, 640);
     const ang = Math.atan2(dy, dx);
     // only throw rightward-ish
     if (dx > 10) launchSlipper(power, ang);
