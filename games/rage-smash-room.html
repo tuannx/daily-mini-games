@@ -949,5 +949,38 @@ function loop(now){
 }
 requestAnimationFrame(loop);
 </script>
+<!-- analytics-v1 (Session A, 2027-01-01): GoatCounter global pageviews (placeholder site code - starts recording once Tony creates the GoatCounter account) + local per-device play counter. Meta-layer only, no gameplay changes. -->
+<script data-goatcounter="https://tuannx-daily-mini-games.goatcounter.com/count" data-goatcounter-settings='{"path":"/games/rage-smash-room.html"}' async src="https://gc.zgo.at/count.js"></script>
+<script>
+/* playcount-v1 - local per-device counter: opens + rounds played in localStorage 'playcount_<slug>'. NOT global analytics. */
+(function(){try{
+if(window.__playcountV1)return;window.__playcountV1=1;
+var slug='rage-smash-room',KEY='playcount_'+slug;
+var d={opens:0,plays:0};
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p){d.opens=p.opens|0;d.plays=p.plays|0;}}}catch(e){}
+d.opens++;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+save();
+var el=document.createElement('div');
+el.id='playcountBadge';
+function label(){el.textContent='plays: '+d.plays;el.title='This device only: '+d.plays+' plays, '+d.opens+' opens (local count, not global analytics)';}
+el.setAttribute('style','position:fixed;left:calc(8px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));z-index:9997;pointer-events:none;font:600 11px Nunito,system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);padding:3px 8px;border-radius:999px;opacity:.75');
+label();
+function mount(){if(document.body){document.body.appendChild(el);}else{setTimeout(mount,50);}}
+mount();
+function bump(){d.plays++;save();label();}
+var startRe=/start|play|again|retry|restart|go|▶|🔁/i;
+document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(b&&startRe.test(b.textContent||''))bump();},true);
+var lastTap=0;
+document.addEventListener('pointerdown',function(e){
+if(!e.target||e.target.tagName!=='CANVAS')return;
+var btns=document.querySelectorAll('button'),hasStart=false;
+for(var i=0;i<btns.length;i++){if(startRe.test(btns[i].textContent||'')){hasStart=true;break;}}
+if(hasStart)return;
+var now=Date.now();if(now-lastTap>4000){lastTap=now;bump();}
+},true);
+}catch(e){}})();
+</script>
+<!-- /analytics-v1 -->
 </body>
 </html>
