@@ -32,6 +32,7 @@
   button{background:#ffd94d;color:#23160a;border:none;border-radius:10px;padding:12px 22px;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 0 12px #ff9d0088}
   button:active{transform:scale(.94)}
   #dropBtn{background:#ff5d73;color:#fff;min-width:150px}
+  #copyBtn{background:#9be7ff;color:#0a2030}
   #msg{font-size:13px;color:#9be7ff;min-height:18px;margin-top:4px;text-align:center}
 </style>
 
@@ -73,7 +74,7 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
 <div id="hook">LAST NIGHT. EVERY CHIMNEY COUNTS.</div>
 <div id="hud"><span>⭐ <span id="score">0</span></span><span class="c">🔥 x<span id="combo">0</span></span><span class="b">🔔 <span id="bells">3</span></span><span>🌅 <span id="time">60</span>s</span><span>🏆 <span id="best">0</span></span></div>
 <div id="wrap"><canvas id="cv" width="800" height="450" aria-label="LAST CHIMNEY! game area"></canvas></div>
-<div id="btns"><button id="dropBtn">🎁 DROP!</button><button id="startBtn">▶ START</button></div>
+<div id="btns"><button id="dropBtn">🎁 DROP!</button><button id="startBtn">▶ START</button><button id="copyBtn" style="display:none">📋 COPY RESULT</button></div>
 <div id="msg">↑ ↓ / W S / drag to fly · SPACE or DROP! to drop</div>
 <script>
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
@@ -114,11 +115,12 @@ function hitHazard(kind){
 }
 function gameOver(){
   if(S.over)return;S.over=true;
-  const b=+(localStorage.getItem(BESTKEY)||0);
+  let b=+(localStorage.getItem(BESTKEY)||0);
   if(S.score>b)localStorage.setItem(BESTKEY,b=S.score);
   if(S.score>=1000)localStorage.setItem(SKINKEY,'gold');
   $('best').textContent=b;
   S.failLine=FAILS[Math.floor(Math.random()*FAILS.length)];
+  $('copyBtn').style.display='';
   burst(S.sleigh.x,S.sleigh.y,'#ff8fa3',26);
 }
 function update(dt){
@@ -328,8 +330,9 @@ function draw(){
 }
 let last=0;
 function loop(ts){const dt=Math.min(0.033,(ts-last)/1000||0.016);last=ts;if(S&&S.started&&!S.over)update(dt);draw();raf=requestAnimationFrame(loop);}
-function start(){newGame();$('best').textContent=localStorage.getItem(BESTKEY)||0;$('msg').textContent='Deliver into glowing chimneys! Dodge 😠 smoke + geese!';}
+function start(){newGame();$('copyBtn').style.display='none';$('best').textContent=localStorage.getItem(BESTKEY)||0;$('msg').textContent='Deliver into glowing chimneys! Dodge 😠 smoke + geese!';}
 $('startBtn').onclick=start;
+$('copyBtn').onclick=()=>{const txt="🎅 LAST CHIMNEY! I scored "+S.score+" ("+rank(S.score)+") — Santa's last delivery run vs the geese. Play: https://tuannx.github.io/daily-mini-games/games/last-chimney.html";if(navigator.clipboard)navigator.clipboard.writeText(txt);$('copyBtn').textContent='✅ COPIED!';setTimeout(()=>$('copyBtn').textContent='📋 COPY RESULT',1200);};
 $('dropBtn').onclick=()=>{if(!S||S.over)start();else dropGift();};
 window.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();keys[k]=true;

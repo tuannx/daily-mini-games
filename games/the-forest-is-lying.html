@@ -685,8 +685,8 @@ function drawHUD(){
   ctx.fillText(score, W-16, 30);
   ctx.font = '900 12px Nunito,Arial,sans-serif'; ctx.fillStyle = '#365314';
   ctx.fillText(rankFor(score), W-16, 54);
-  if(combo>=2){ ctx.fillStyle = '#b45309'; ctx.font = '900 17px Nunito,Arial,sans-serif'; ctx.fillText('COMBO x'+combo, W-16, 76); }
-  if(axeTime>0){ ctx.fillStyle = '#b45309'; ctx.font = '900 15px Nunito,Arial,sans-serif'; ctx.textAlign='left'; ctx.fillText('🪓 REVENGE ' + axeTime.toFixed(0) + 's', 16, 82); }
+  if(combo>=2){ ctx.fillStyle = '#7c2d12'; ctx.font = '900 17px Nunito,Arial,sans-serif'; ctx.fillText('COMBO x'+combo, W-16, 76); }
+  if(axeTime>0){ ctx.fillStyle = '#7c2d12'; ctx.font = '900 15px Nunito,Arial,sans-serif'; ctx.textAlign='left'; ctx.fillText('🪓 REVENGE ' + axeTime.toFixed(0) + 's', 16, 82); }
   ctx.fillStyle = '#365314'; ctx.font = '900 12px Nunito,Arial,sans-serif'; ctx.textAlign='left';
   ctx.fillText('BEST ' + high, 16, 100);
   ctx.restore();

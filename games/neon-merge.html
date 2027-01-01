@@ -127,6 +127,10 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
   const KEY = 'neon-merge-best';
   let best = +(localStorage.getItem(KEY) || 0); bestEl.textContent = best;
 
+  let AC = null;
+  function beep(f, d, t, g) { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), v = AC.createGain(); o.type = t || 'square'; o.frequency.value = f; v.gain.value = g || 0.05; o.connect(v); v.connect(AC.destination); o.start(); v.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + (d || 0.09)); o.stop(AC.currentTime + (d || 0.09)); } catch (e) {} }
+  const sDrop = () => beep(300, 0.05, 'sine', 0.05), sPop = () => beep(760, 0.07, 'triangle', 0.06), sHit = () => beep(160, 0.18, 'sawtooth', 0.07), sWin = () => { beep(990, 0.08); setTimeout(() => beep(1480, 0.1), 60); };
+
   // container
   const BOX = { x: 270, y: 90, w: 420, h: 420 }; // floor at y+h = 510
   const FLOOR = BOX.y + BOX.h, LINE_Y = BOX.y + 58;
@@ -160,6 +164,7 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
   function drop() {
     if (!running || paused || cooldown > 0) return;
     const t = TIERS[curTier];
+    sDrop();
     orbs.push({ x: dropX, y: BOX.y + 26, vx: 0, vy: 0, r: t.r, tier: curTier, born: performance.now(), merged: false });
     curTier = nextTier; nextTier = randTier();
     nextEl.textContent = TIERS[nextTier].name; nextEl.style.color = TIERS[nextTier].c;
@@ -174,6 +179,7 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
   }
 
   function addScore(base) {
+    sPop();
     combo = comboWindow > 0 ? combo + 1 : 1;
     comboWindow = 70;
     const pts = base * combo;
@@ -183,6 +189,7 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
   }
 
   function gameOver() {
+    sHit();
     running = false;
     shake = 14;
     if (score > best) { best = score; localStorage.setItem(KEY, best); bestEl.textContent = best; }
@@ -192,6 +199,7 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
 
   function start() {
     reset();
+    sWin();
     startOverlay.classList.add('hidden'); overOverlay.classList.add('hidden');
     running = true; paused = false; last = performance.now();
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);

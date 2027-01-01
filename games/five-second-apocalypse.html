@@ -326,7 +326,7 @@ function onDown(x,y){
   var gx=Math.floor((x-gx0)/cell), gy=Math.floor((y-gy0)/cell);
   if(gx<0||gx>=gridN||gy<0||gy>=gridN) return;
   var t=grid[gy*gridN+gx];
-  if(t.rev){ popup(x,y,'DUD','#666'); return; }
+  if(t.rev){ popup(x,y,'DUD','#a8a8c8'); return; }
   tapTile(t,x,y);
 }
 function tapTile(t,px,py){
@@ -352,7 +352,7 @@ function tapTile(t,px,py){
     if(lives<=0){ gameOver(); }
   } else {
     combo=Math.max(0,combo-1);
-    popup(cx,cy,'EMPTY','#666');
+    popup(cx,cy,'EMPTY','#a8a8c8');
     // near-miss: adjacent to a hidden mine?
     var adj=false;
     for(var dy=-1;dy<=1&&!adj;dy++) for(var dx=-1;dx<=1;dx++){
@@ -445,7 +445,7 @@ function render(){
     var full=trailerLines[trailerIdx];
     ctx.fillStyle='#fff'; ctx.font='bold 34px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.fillText(full.slice(0,letter),W/2,H/2);
-    ctx.fillStyle='#666'; ctx.font='13px monospace';
+    ctx.fillStyle='#a8a8c8'; ctx.font='13px monospace';
     ctx.fillText('TAP TO SKIP',W/2,H-100);
   }
   else if(state==='inter'){
