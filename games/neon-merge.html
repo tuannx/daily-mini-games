@@ -106,6 +106,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     <div class="chip"><span>Best</span><b id="best">0</b></div>
     <div class="chip"><span>Next orb</span><b id="nextOrb">—</b></div>
     <div class="chip"><span>🎯 Next bonus</span><b id="msNext">400</b></div>
+    <div class="chip"><span>Biggest orb</span><b id="bigOrb">— / ★</b></div>
   </div>
 
   <div class="stage">
@@ -142,6 +143,11 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   const startOverlay = document.getElementById('startOverlay'), overOverlay = document.getElementById('overOverlay');
   const KEY = 'neon-merge-best';
   let best = +(localStorage.getItem(KEY) || 0); bestEl.textContent = best;
+  /* per-game-craft-1: biggest-orb tracker — the goal ("Build the ★") had no visible distance-to-goal. Track biggest tier forged this run + all-time, show it in the HUD chip. */
+  const TKEY = 'neon-merge-best-tier';
+  let bestTierEver = +(localStorage.getItem(TKEY) || -1), runBigTier = -1;
+  const bigOrbEl = document.getElementById('bigOrb');
+  function renderBigOrb() { if (bigOrbEl) bigOrbEl.textContent = (runBigTier >= 0 ? TIERS[runBigTier].name + ' ' + (runBigTier + 1) + '/8' : '—') + (bestTierEver >= 0 ? ' · best ' + (bestTierEver + 1) + '/8' : ''); }
 
   let AC = null;
   function beep(f, d, t, g) { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), v = AC.createGain(); o.type = t || 'square'; o.frequency.value = f; v.gain.value = g || 0.05; o.connect(v); v.connect(AC.destination); o.start(); v.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + (d || 0.09)); o.stop(AC.currentTime + (d || 0.09)); } catch (e) {} }
@@ -167,12 +173,14 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   let running = false, paused = false, last = 0, raf = 0;
   let orbs, particles, score, dropX, curTier, nextTier, cooldown, dangerTime, combo, comboWindow, shake;
 
-  function randTier() { return Math.floor(Math.random() * (DROP_MAX_TIER + 1)); }
+  /* per-game-craft-1 (2027-01-01): drops were uniform 25/25/25/25 — the biggest droppable orb (r46) arrived every 4th drop, the box filled in ~45s at bot cadence and the stated goal (forge the ★) was practically unreachable in one run. Weighted toward small tiers like the Suika family: 40/30/20/10. */
+  function randTier() { const r = Math.random(); return r < .40 ? 0 : r < .70 ? 1 : r < .90 ? 2 : 3; }
 
   function reset() {
     orbs = []; particles = []; score = 0; dropX = W / 2;
     curTier = randTier(); nextTier = randTier();
     cooldown = 0; dangerTime = 0; combo = 0; comboWindow = 0; shake = 0;
+    runBigTier = -1; renderBigOrb();
     scoreEl.textContent = '0';
     nextEl.textContent = TIERS[nextTier].name; nextEl.style.color = TIERS[nextTier].c;
   }
@@ -212,7 +220,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     running = false;
     shake = 14;
     if (score > best) { best = score; localStorage.setItem(KEY, best); bestEl.textContent = best; }
-    document.getElementById('finalScore').textContent = 'Score: ' + score + '  ·  Best: ' + best;
+    document.getElementById('finalScore').textContent = 'Score: ' + score + '  ·  Best: ' + best + (runBigTier >= 0 ? '  ·  Biggest orb: ' + (runBigTier + 1) + '/8' + (runBigTier >= 7 ? ' ★ GOAL!' : '') : '');
     lfChest = null; chestBtn.style.display = 'none';
     if (window.LoopF) {
       LoopF.endRun(); LoopF.setPlaying(false);
@@ -301,6 +309,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
           orbs.splice(j, 1); orbs.splice(i, 1);
           orbs.push({ x: mx, y: my, vx: (a.vx + b.vx) / 2, vy: Math.min(a.vy, b.vy) - 1.5, r: T.r, tier: nt, born: now, merged: true, gold: a.gold || b.gold });
           const pts = addScore((nt + 1) * 10);
+          if (nt > runBigTier) { runBigTier = nt; if (nt > bestTierEver) { bestTierEver = nt; try { localStorage.setItem(TKEY, bestTierEver); } catch (e) {} floaters.push({ x: mx, y: 96, text: '🌟 NEW BIGGEST ORB! ' + (nt + 1) + '/8', life: 80, color: '#fef08a' }); } renderBigOrb(); }
           // Money loop: creating a tier-t orb pays t coins. Merging a GOLDEN orb pays a +30 jackpot bonus.
           if (window.LoopF) { LoopF.earn(nt); if (a.gold || b.gold) { LoopF.earn(30); floaters.push({ x: mx, y: my - T.r - 26, text: '⭐ GOLDEN MERGE +30 🪙', life: 70, color: '#fef08a' }); } }
           burst(mx, my, T.c, 16 + nt * 3, 3.5);
