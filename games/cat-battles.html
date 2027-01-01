@@ -809,5 +809,58 @@ function loop(t){
 }
 requestAnimationFrame(loop);
 </script>
+
+<style>
+/* loopkit-v1 - retention meta-layer: daily challenge, day streak, 30-day calendar, cosmetic unlocks. Does not touch gameplay. */
+#lkBtn{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));z-index:9998;min-width:44px;height:44px;border-radius:999px;border:2px solid var(--lk-accent,#f59e0b);background:rgba(10,10,25,.88);color:#fff;font-size:15px;font-weight:bold;cursor:pointer;padding:0 12px;-webkit-tap-highlight-color:transparent}
+#lkPanel{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(62px + env(safe-area-inset-bottom));z-index:9998;width:min(300px,88vw);background:rgba(10,10,25,.95);border:2px solid var(--lk-accent,#f59e0b);border-radius:14px;color:#e5e7eb;padding:12px 14px;font-size:13px;line-height:1.5;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#lkPanel.open{display:block}
+#lkPanel h3{margin:0 0 6px;font-size:14px;color:var(--lk-accent,#f59e0b)}
+#lkPanel .lkDots{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0}
+#lkPanel .lkDot{width:12px;height:12px;border-radius:3px;background:#26263a}
+#lkPanel .lkDot.on{background:var(--lk-accent,#f59e0b)}
+#lkPanel .lkDot.today{outline:2px solid #fff}
+#lkPanel button{min-height:44px;min-width:44px}
+</style>
+
+<script>
+/* loopkit-v1 - daily challenge + streak + 30-day calendar + cosmetic unlocks (meta-layer, no gameplay changes) */
+(function(){try{
+var slug=(location.pathname.split('/').pop()||'game').replace(/\.html$/,'');
+var KEY='loopkit_'+slug;
+var data={days:{},total:0};
+try{var raw=localStorage.getItem(KEY);if(raw)data=JSON.parse(raw)||data;}catch(e){}
+if(!data.days)data.days={};if(!data.total)data.total=0;
+function dkey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function today(){return dkey(new Date());}
+function dayStreak(){var s=0,d=new Date();if(!data.days[dkey(d)])d.setDate(d.getDate()-1);while(data.days[dkey(d)]){s++;d.setDate(d.getDate()-1);}return s;}
+var CH=[2,3,3,5,2,4,3];
+function dailyChallenge(){var now=new Date();var start=new Date(now.getFullYear(),0,0);var dayIndex=Math.floor((now-start)/864e5);return {target:CH[dayIndex%CH.length],idx:dayIndex%CH.length};}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}}
+function roundsToday(){return data.days[today()]||0;}
+function recordRound(){var t=today();data.days[t]=(data.days[t]||0)+1;data.total++;save();render();}
+var THEMES=[{at:0,name:'Ember',c:'#f59e0b'},{at:3,name:'Ocean',c:'#38bdf8'},{at:7,name:'Sunset',c:'#fb7185'},{at:14,name:'Royal',c:'#a78bfa'},{at:30,name:'Gold',c:'#facc15'}];
+function theme(){var st=dayStreak(),t=THEMES[0];for(var i=0;i<THEMES.length;i++)if(st>=THEMES[i].at)t=THEMES[i];return t;}
+function nextUnlock(){var st=dayStreak();for(var i=0;i<THEMES.length;i++)if(st<THEMES[i].at)return THEMES[i];return null;}
+var btn=document.createElement('button');btn.id='lkBtn';btn.type='button';btn.setAttribute('aria-label','Daily challenge and streak');
+var panel=document.createElement('div');panel.id='lkPanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Your 30-day loop');
+document.body.appendChild(btn);document.body.appendChild(panel);
+function render(){var th=theme();document.documentElement.style.setProperty('--lk-accent',th.c);
+btn.textContent='\uD83D\uDD25 '+dayStreak();
+var ch=dailyChallenge(),rt=roundsToday(),done=rt>=ch.target;
+var dots='';var d=new Date();d.setDate(d.getDate()-29);
+for(var i=0;i<30;i++){var k=dkey(d);var cls='lkDot'+(data.days[k]?' on':'')+(k===today()?' today':'');dots+='<span class="'+cls+'"></span>';d.setDate(d.getDate()+1);}
+var nu=nextUnlock();
+panel.innerHTML='<h3>\uD83D\uDD25 '+dayStreak()+'-day streak \u00B7 '+th.name+' theme</h3>'
++'<div>\uD83C\uDFAF Today\u2019s challenge: play '+ch.target+' rounds \u2014 '+rt+'/'+ch.target+(done?' \u2705 done!':'')+'</div>'
++'<div class="lkDots">'+dots+'</div>'
++'<div>Last 30 days \u00B7 total rounds: '+data.total+'</div>'
++'<div>'+(nu?('Next unlock: '+nu.name+' theme at a '+nu.at+'-day streak'):'All themes unlocked \uD83C\uDFC6')+'</div>';
+btn.setAttribute('aria-label','Daily challenge and streak: '+dayStreak()+' days');}
+btn.addEventListener('click',function(){panel.classList.toggle('open');render();});
+document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b||b===btn)return;var tx=(b.textContent||'').toLowerCase();if(/start|play|again|retry|restart|go|\u25B6|\uD83D\uDD01/.test(tx))recordRound();},true);
+render();
+}catch(e){}})();
+</script>
 </body>
 </html>
