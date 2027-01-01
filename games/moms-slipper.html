@@ -138,6 +138,15 @@ let aim = null; // {x,y} drag point
 let dragStart = null;
 let nearMissed = false;
 
+// ===== loopf-v1 hooks (Session F): money loop, milestones, shop effects, end-screen bet =====
+let lfMs = 150, lfBetDone = false, lfBetMsg = '';
+function lfOwned(id){ return !!(window.LoopF && LoopF.owned(id)); }
+function lfMaxSlip(){ return lfOwned('extraslippers') ? 7 : 5; } // Deep Slipper Drawer (shop)
+function lfTimeLimit(){ return lfOwned('moretime') ? 75 : 60; } // +15 Seconds (shop)
+function lfModeT(v){ return v * (lfOwned('slowkid') ? 1.35 : 1); } // Sugar Crash (shop): kid stays exposed ~35% longer
+function lfMilestone(){ while (score >= lfMs){ if (window.LoopF){ LoopF.earn(8); LoopF.confetti(); } floatTxt(W / 2, 200, '🎯 ' + lfMs + ' PTS! +8 🪙', '#ffd23e'); lfMs += 150; } }
+function lfEndRun(){ if (window.LoopF){ LoopF.endRun(); LoopF.setPlaying(false); } }
+
 const OVER_LINES = [
   'The kid is still laughing.',
   'Mom needs new slippers.',
@@ -175,12 +184,13 @@ const GRANNY = { x: 60, y: 210, face: '👵', active: false, arm: 0 };
 const CAT = { x: 250, y: 655, mood: '😺', jump: 0 };
 
 function kidCenter(){
+  const ab = lfOwned('aim') ? 6 : 0; // Aim Assist (shop): +6px hitbox
   // hitbox center depends on mode
-  if (KID.mode === 'duck') return { x: KID.x, y: KID.y + 26, r: 26 };
-  if (KID.mode === 'hide-sofa') return { x: KID.x, y: KID.y - 8, r: 18 };
-  if (KID.mode === 'hide-door') return { x: KID.x + 14, y: KID.y - 6, r: 16 };
-  if (KID.mode === 'jump') return { x: KID.x, y: KID.y - 60, r: 32 };
-  return { x: KID.x, y: KID.y, r: 34 };
+  if (KID.mode === 'duck') return { x: KID.x, y: KID.y + 26, r: 26 + ab };
+  if (KID.mode === 'hide-sofa') return { x: KID.x, y: KID.y - 8, r: 18 + ab };
+  if (KID.mode === 'hide-door') return { x: KID.x + 14, y: KID.y - 6, r: 16 + ab };
+  if (KID.mode === 'jump') return { x: KID.x, y: KID.y - 60, r: 32 + ab };
+  return { x: KID.x, y: KID.y, r: 34 + ab };
 }
 function pillowBox(){
   // pillow in front of kid when up
@@ -189,19 +199,21 @@ function pillowBox(){
 
 function gameOver(){
   state = 'over';
+  lfEndRun();
   overLine = OVER_LINES[Math.floor(Math.random()*OVER_LINES.length)];
   if (score > best){ best = score; localStorage.setItem(HS_KEY, best); }
   if (score >= 300 && !skin){ skin = true; localStorage.setItem(SKIN_KEY, '1'); }
 }
 function winGame(){
   state = 'win';
+  lfEndRun();
   if (score > best){ best = score; localStorage.setItem(HS_KEY, best); }
   if (score >= 300 && !skin){ skin = true; localStorage.setItem(SKIN_KEY, '1'); }
   sWin();
 }
 function reset(){
-  score = 0; combo = 0; comboTimer = 0; timeLeft = 60; elapsed = 0;
-  slippers = 5; hits = 0; misses = 0; swats = 0;
+  score = 0; combo = 0; comboTimer = 0; timeLeft = lfTimeLimit(); elapsed = 0; lfMs = 150; lfBetDone = false; lfBetMsg = ''; if (window.LoopF){ LoopF.beginRun(); LoopF.setPlaying(true); }
+  slippers = lfMaxSlip(); hits = 0; misses = 0; swats = 0;
   pillowDone = false; revengeDone = false; goldDone = false; grannyDone = false;
   gold = null; grannySlipper = null; grannyT = 0; toyT = 4; toys = [];
   slipper = null; parts = []; floatTxts = []; aim = null; dragStart = null;
@@ -247,7 +259,7 @@ function kidAI(dt){
   if (pillowDone){
     if (KID.pillowUp){
       KID.pillowT -= dt;
-      if (KID.pillowT <= 0){ KID.pillowUp = false; KID.peekT = 1.1; KID.face = '😝'; sTaunt(); }
+      if (KID.pillowT <= 0){ KID.pillowUp = false; KID.peekT = lfModeT(1.1); KID.face = '😝'; sTaunt(); }
     } else {
       KID.peekT -= dt;
       if (KID.peekT <= 0){ KID.pillowUp = true; KID.pillowT = R(2.2, 3.2); KID.face = '😜'; }
@@ -260,15 +272,15 @@ function kidAI(dt){
   if (roll < hideChance){
     KID.mode = Math.random() < .5 ? 'hide-sofa' : 'hide-door';
     KID.hideSpot = KID.mode;
-    KID.modeT = R(1.6, 2.4);
+    KID.modeT = lfModeT(R(1.6, 2.4));
     KID.x = KID.mode === 'hide-sofa' ? 330 : 415;
     KID.face = '🫣';
   } else if (roll < hideChance + .3){
-    KID.mode = 'duck'; KID.modeT = R(.8, 1.4); KID.face = '😝';
+    KID.mode = 'duck'; KID.modeT = lfModeT(R(.8, 1.4)); KID.face = '😝';
   } else if (roll < hideChance + .55){
-    KID.mode = 'jump'; KID.modeT = .7; KID.jumpV = -420; KID.face = '😆';
+    KID.mode = 'jump'; KID.modeT = lfModeT(.7); KID.jumpV = -420; KID.face = '😆';
   } else {
-    KID.mode = 'idle'; KID.modeT = R(.9, 1.8); KID.x = 385; KID.face = Math.random() < .5 ? '😜' : '😛';
+    KID.mode = 'idle'; KID.modeT = lfModeT(R(.9, 1.8)); KID.x = 385; KID.face = Math.random() < .5 ? '😜' : '😛';
   }
   if (KID.mode !== 'hide-sofa' && KID.mode !== 'hide-door') KID.x = 385;
 }
@@ -304,11 +316,12 @@ function kidHit(px, py, byGranny){
   combo++; comboTimer = 3;
   const pts = 10 + Math.min(combo, 10) * 2;
   score += pts;
+  lfMilestone();
   KID.dizzy = .9; KID.face = '😵'; KID.squash = 1;
   burst(px, py, '#ffd23e', 14, 200);
   burst(px, py, '#ff4757', 8, 150);
   floatTxt(px, py - 60, '+' + pts + (byGranny ? ' GRANNY!' : ''), '#ffd23e');
-  if (!byGranny) slippers = Math.min(5, slippers + 1);
+  if (!byGranny){ slippers = Math.min(lfMaxSlip(), slippers + 1); if (window.LoopF){ LoopF.earn(2); if (Math.random() < 0.08){ LoopF.earn(5); floatTxt(px, py - 88, '🍀 LUCKY +5 🪙', '#4ade80'); } } } // money loop: your hits pay 2 coins, 8% LUCKY bonus +5
   CAT.jump = 1; CAT.mood = '😱';
   setTimeout(()=>{ CAT.mood = '😺'; }, 900);
   sHit(); shake = 8;
@@ -335,7 +348,7 @@ function momHit(){
 let last = performance.now();
 function update(dt){
   if (state !== 'play') return;
-  elapsed += dt; timeLeft = Math.max(0, 60 - elapsed);
+  elapsed += dt; timeLeft = Math.max(0, lfTimeLimit() - elapsed);
   if (timeLeft <= 0){ winGame(); return; }
   timeline();
   kidAI(dt);
@@ -351,7 +364,7 @@ function update(dt){
   // kid jump physics
   if (KID.mode === 'jump'){
     KID.y += KID.jumpV * dt; KID.jumpV += 900 * dt;
-    if (KID.y >= 540){ KID.y = 540; KID.mode = 'idle'; KID.modeT = .6; KID.face = '😜'; }
+    if (KID.y >= 540){ KID.y = 540; KID.mode = 'idle'; KID.modeT = lfModeT(.6); KID.face = '😜'; }
   }
 
   // player slipper physics
@@ -720,7 +733,7 @@ function draw(){
   // time bar
   ctx.fillStyle = 'rgba(255,255,255,.15)'; ctx.fillRect(0, 52, W, 5);
   ctx.fillStyle = timeLeft > 10 ? '#00ff88' : '#ff4757';
-  ctx.fillRect(0, 52, W * (timeLeft / 60), 5);
+  ctx.fillRect(0, 52, W * (timeLeft / lfTimeLimit()), 5);
 
   // popup
   if (popupT > 0){
@@ -746,6 +759,8 @@ function draw(){
     ctx.fillStyle = '#a29bfe'; ctx.font = '700 15px Nunito,Arial,sans-serif';
     ctx.fillText('Drag back, release to THROW', W / 2, 394);
     ctx.fillText('Hit the kid. Dodge the toys. 5 slippers.', W / 2, 418);
+    ctx.fillStyle = '#ffd23e'; ctx.font = '900 15px Nunito,Arial,sans-serif';
+    ctx.fillText('🎯 GOAL: OUTSCORE THE KID BEFORE TIME RUNS OUT!', W / 2, 446);
     ctx.fillStyle = '#ffd23e'; ctx.font = '900 20px Nunito,Arial,sans-serif';
     ctx.fillText('▶ TAP TO THROW', W / 2, 482 + Math.sin(performance.now() / 300) * 4);
     if (best > 0){ ctx.fillStyle = '#fff'; ctx.font = '900 14px Nunito,Arial,sans-serif'; ctx.fillText('BEST ' + best + '  •  ' + rankFor(best), W / 2, 522); }
@@ -777,8 +792,11 @@ function draw(){
     if (score >= 300) { ctx.fillStyle = '#ffd23e'; ctx.fillText('🌸 FLOWER SLIPPER UNLOCKED!', W / 2, 484); }
     drawBtn(W / 2 - 130, 520, 260, 48, '#00ff88', '#06281a', '↻ THROW AGAIN');
     drawBtn(W / 2 - 130, 580, 260, 48, '#ffd23e', '#3a2a00', '📋 COPY RESULT');
+    // Double-or-Nothing (game theory): stake = this run's earned coins, fair 50/50 - win +stake, lose -stake, EV = 0. The rules are printed on the button itself.
+    if (window.LoopF && LoopF.runEarned() > 0 && !lfBetDone) drawBtn(W / 2 - 130, 640, 260, 44, '#facc15', '#1a1207', '🎲 BET ' + LoopF.runEarned() + ' 🪙 · 50/50 ×2');
+    if (lfBetMsg){ ctx.fillStyle = '#ffd23e'; ctx.font = '900 15px Nunito,Arial,sans-serif'; ctx.fillText(lfBetMsg, W / 2, 664); }
     ctx.fillStyle = '#a29bfe'; ctx.font = '700 13px Nunito,Arial,sans-serif';
-    ctx.fillText('Tap anywhere else to restart', W / 2, 660);
+    ctx.fillText('Tap anywhere else to restart', W / 2, 716);
   }
   ctx.restore();
 }
@@ -803,6 +821,12 @@ function onDown(e){
   if (state === 'title'){ reset(); return; }
   if (state === 'pause'){ state = 'play'; return; }
   if (state === 'over' || state === 'win'){
+    if (window.LoopF && !lfBetDone && LoopF.runEarned() > 0 && p.x > W / 2 - 130 && p.x < W / 2 + 130 && p.y > 640 && p.y < 684){
+      const r = LoopF.gambleRun(); lfBetDone = true;
+      lfBetMsg = r.ok ? (r.win ? '🎉 DOUBLED! +' + r.amount + ' 🪙' : '💨 LOST ' + r.amount + ' 🪙') : '';
+      if (r.ok && r.win) LoopF.confetti();
+      return;
+    }
     if (p.x > W / 2 - 130 && p.x < W / 2 + 130 && p.y > 580 && p.y < 628){
       copyResult(); return;
     }
@@ -825,7 +849,7 @@ function onUp(e){
   // small movement = tap: check golden slipper / toys
   if (moved < 12){
     if (gold && dist(p.x, p.y, gold.x, gold.y) < 55){
-      gold = null; score += 50; slippers = Math.min(5, slippers + 2);
+      gold = null; score += 50; slippers = Math.min(lfMaxSlip(), slippers + 2); if (window.LoopF) LoopF.earn(10); lfMilestone(); // money loop: golden slipper pays 10 coins
       floatTxt(W / 2, 240, '+50 GOLD! +2 🩴', '#ffd23e');
       setPopup('GOLDEN!', '#ffd23e'); sGold();
       burst(W / 2, 240, '#ffd23e', 16, 180);
@@ -834,7 +858,7 @@ function onUp(e){
     for (let i = 0; i < toys.length; i++){
       const t = toys[i];
       if (dist(p.x, p.y, t.x, t.y) < 44){
-        toys.splice(i, 1); swats++; score += 5; combo++; comboTimer = 3;
+        toys.splice(i, 1); swats++; score += 5; combo++; comboTimer = 3; if (window.LoopF) LoopF.earn(1); // money loop: swats pay 1 coin
         burst(t.x, t.y, '#00ff88', 10, 150);
         floatTxt(t.x, t.y - 26, 'SWATTED! +5', '#00ff88');
         sSwat(); dragStart = null; aim = null; return;
@@ -1139,6 +1163,183 @@ window.LoopKit2={version:2,wallet:W,best:function(){return BST.best;},claimDaily
 }catch(e){}})();
 </script>
 <!-- /loopkit2 -->
+<style>
+/* loopf-v1 (Session F) - deep loops UI: shared coin wallet, per-game shop, gamble modal.
+   Wallet: localStorage 'loopkit_wallet' = {"coins":N} (shared across all LoopF games; format defined by Session F for Session E to match).
+   Shop state: localStorage 'loopf_shop_<slug>' = {itemId: owned(0/1) or charge count}. */
+#lfBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:9999;min-height:44px;border-radius:999px;border:2px solid #facc15;background:rgba(10,10,25,.9);color:#fff;font-size:15px;font-weight:800;cursor:pointer;padding:0 16px;-webkit-tap-highlight-color:transparent;font-family:Nunito,system-ui,sans-serif}
+#lfBtn:active{transform:translateX(-50%) scale(.96)}
+#lfBtn.lf-playing{opacity:.35;pointer-events:none}
+#lfPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(62px + env(safe-area-inset-bottom));z-index:10000;width:min(330px,92vw);max-height:70vh;overflow:auto;background:rgba(10,10,25,.96);border:2px solid #facc15;border-radius:14px;color:#e5e7eb;padding:12px 14px;font-size:13px;line-height:1.5;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5);font-family:Nunito,system-ui,sans-serif}
+#lfPanel.open{display:block}
+#lfPanel h3{margin:0 0 4px;font-size:15px;color:#facc15;font-family:"Luckiest Guy","Arial Black",sans-serif;font-weight:400;letter-spacing:.4px}
+#lfPanel .lfItem{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,255,255,.12);padding:8px 0}
+#lfPanel .lfItem b{color:#fff;font-size:13px}
+#lfPanel .lfItem .lfDesc{display:block;color:#cbd5e1;font-size:12px}
+#lfPanel button{min-height:44px;min-width:64px;border-radius:10px;border:1px solid #facc15;background:#facc15;color:#1a1207;font-weight:800;cursor:pointer;padding:6px 10px;font-size:13px}
+#lfPanel button[disabled]{background:#26263a;color:#94a3b8;border-color:#3f3f55;cursor:default}
+#lfPanel .lfNote{color:#94a3b8;font-size:12px;margin-top:8px}
+#lfModal{position:fixed;inset:0;z-index:10001;background:rgba(5,5,16,.72);display:none;align-items:center;justify-content:center}
+#lfModal.open{display:flex}
+#lfModal .lfCard{width:min(320px,90vw);background:rgba(10,10,25,.97);border:2px solid #facc15;border-radius:14px;color:#e5e7eb;padding:16px;font-size:14px;line-height:1.55;font-family:Nunito,system-ui,sans-serif}
+#lfModal .lfCard h3{margin:0 0 6px;color:#facc15;font-family:"Luckiest Guy","Arial Black",sans-serif;font-weight:400}
+#lfModal .lfCard button{display:block;width:100%;min-height:44px;margin-top:10px;border-radius:10px;border:1px solid #facc15;background:#facc15;color:#1a1207;font-weight:800;cursor:pointer;font-size:14px}
+#lfModal .lfCard button.lfGhost{background:transparent;color:#e5e7eb}
+#lfModal .lfCard button[disabled]{background:#26263a;color:#94a3b8;border-color:#3f3f55;cursor:default}
+.lfFloater{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:10002;color:#facc15;font:800 17px Nunito,system-ui,sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.8);pointer-events:none;animation:lfFloat .95s ease-out forwards}
+@keyframes lfFloat{from{opacity:0;transform:translate(-50%,8px)}18%{opacity:1}to{opacity:0;transform:translate(-50%,-30px)}}
+.lfConfetti{position:fixed;top:-12px;z-index:10002;width:9px;height:14px;pointer-events:none}
+#lfGamble{margin-top:10px;font-size:14px;color:#e5e7eb}
+#lfGamble button{min-height:44px;margin:6px 4px 0;border-radius:10px;border:1px solid #facc15;background:#facc15;color:#1a1207;font-weight:800;cursor:pointer;padding:8px 14px;font-size:14px}
+#lfGamble button.lfGhost{background:transparent;color:#e5e7eb}
+#lfGamble button[disabled]{opacity:.5;cursor:default}
+@media (prefers-reduced-motion: reduce){.lfFloater{animation-duration:.01ms}}
+</style>
+<script>
+/* loopf-v1 (Session F, 2027-01-01) - DEEP LOOPS: money loop (shared wallet + shop), dopamine loop helpers
+   (jackpot/milestone/confetti hooks live in each game's script), game-theory gambles with stated EV.
+   WALLET CONTRACT for Session E: localStorage key 'loopkit_wallet', value JSON {"coins": <int>}.
+   Shop state: 'loopf_shop_<slug>' JSON {itemId: 1 = permanent owned, or N = consumable charges left}.
+   Run coins: coins earned during the current run are tracked separately so end-of-run gambles can stake exactly them. */
+(function(){try{
+if(window.LoopF)return;
+var slug=(location.pathname.split('/').pop()||'game').replace(/\.html$/,'');
+var WKEY='loopkit2_wallet', SKEY='loopf_shop_'+slug;
+var CONFIGS={
+'neon-dash':{items:[
+ {id:'magnet',icon:'\uD83E\uDDF2',name:'Orb Magnet',desc:'Glowing orbs within reach drift toward you.',price:300,type:'perm'},
+ {id:'shield',icon:'\uD83D\uDEE1\uFE0F',name:'Spike Shield',desc:'Survive ONE fatal hit per run - nearby spikes shatter.',price:500,type:'perm'},
+ {id:'slowmo',icon:'\uD83D\uDC0C',name:'Slow-Mo',desc:'3s at 55% speed, mid-run. Shop button or S key.',price:80,type:'charge',max:3},
+ {id:'doubler',icon:'\u2728',name:'Coin Doubler',desc:'Every coin you earn is worth 2.',price:1200,type:'perm'}]},
+'neon-merge':{items:[
+ {id:'steady',icon:'\uD83C\uDFAF',name:'Steady Dropper',desc:'Drop cooldown 34 -> 22 frames. Drop faster, merge faster.',price:500,type:'perm'},
+ {id:'lineguard',icon:'\uD83D\uDEE1\uFE0F',name:'Line Guard',desc:'Danger-line grace 95 -> 150 frames before game over.',price:700,type:'perm'},
+ {id:'bomb',icon:'\uD83D\uDCA3',name:'Orb Bomb',desc:'Clears every tier-1 and tier-2 orb. Button or B key.',price:80,type:'charge',max:3},
+ {id:'doubler',icon:'\u2728',name:'Coin Doubler',desc:'Every coin you earn is worth 2.',price:1800,type:'perm'}]},
+'moms-slipper':{items:[
+ {id:'aim',icon:'\uD83C\uDFAF',name:'Aim Assist',desc:"The kid's hitbox grows +6px. He had it coming.",price:250,type:'perm'},
+ {id:'extraslippers',icon:'\uD83E\uDE74',name:'Deep Slipper Drawer',desc:'Start with 7 slippers instead of 5 (max 7).',price:450,type:'perm'},
+ {id:'slowkid',icon:'\uD83D\uDC0C',name:'Sugar Crash',desc:'The kid stays exposed ~35% longer between moves.',price:550,type:'perm'},
+ {id:'moretime',icon:'\u23F0',name:'+15 Seconds',desc:'Rounds last 75s instead of 60s.',price:350,type:'perm'}]},
+'swallow-everything':{items:[
+ {id:'suction',icon:'\uD83E\uDDF2',name:'Super Suction',desc:'Suction radius +30 and a stronger pull.',price:500,type:'perm'},
+ {id:'shield',icon:'\uD83D\uDEE1\uFE0F',name:'Spare Lung',desc:'Blocks ONE hazard hit per run.',price:650,type:'perm'},
+ {id:'slowfall',icon:'\uD83D\uDC22',name:'Slow Snacks',desc:'Everything falls 15% slower.',price:350,type:'perm'},
+ {id:'moretime',icon:'\u23F0',name:'+15 Seconds',desc:'Rounds last 75s instead of 60s.',price:450,type:'perm'}]},
+'pop-panic':{items:[
+ {id:'bombplus',icon:'\uD83D\uDCA3',name:'+1 Bomb',desc:'Start every run with 2 bombs instead of 1.',price:500,type:'perm'},
+ {id:'slowswarm',icon:'\uD83D\uDC22',name:'Chill Swarm',desc:'Balls drift 15% slower - even the angry ones.',price:650,type:'perm'},
+ {id:'freezeplus',icon:'\u2744\uFE0F',name:'Deep Freeze',desc:'Golden balls freeze the swarm 3.5s instead of 2s.',price:400,type:'perm'},
+ {id:'moretime',icon:'\u23F0',name:'+15 Seconds',desc:'Rounds last 75s instead of 60s.',price:500,type:'perm'}]}
+};
+var cfg=CONFIGS[slug]||{items:[]};
+// The wallet is Loop Kit v2's object (Session E): its .coins field is THE catalog balance.
+// Loop Kit v2 keeps the wallet in memory and re-saves the WHOLE object at settle() - so LoopF
+// transacts through the LIVE object (window.LoopKit2.wallet) whenever it exists and only falls
+// back to raw localStorage otherwise. One balance, no clobbering, E's other fields preserved.
+function lk2w(){ try{ var L=window.LoopKit2; if(L&&L.wallet&&typeof L.wallet==='object') return L.wallet; }catch(e){} return null; }
+function storeObj(){ try{ var r=localStorage.getItem(WKEY); if(r){ var p=JSON.parse(r); if(p&&typeof p==='object') return p; if(typeof p==='number') return {coins:p}; } }catch(e){}
+  try{ var old=localStorage.getItem('loopkit_wallet'); if(old){ var oc=JSON.parse(old); var n=Math.floor(+((oc&&oc.coins)||0)); if(n>0){ var o={coins:n}; localStorage.setItem(WKEY,JSON.stringify(o)); return o; } } }catch(e){}
+  return {coins:0}; }
+function wRead(){ var w=lk2w(); if(w) return Math.max(0,Math.floor(+w.coins||0)); var o=storeObj(); return Math.max(0,Math.floor(+o.coins||0)); }
+function wWrite(n){ n=Math.max(0,Math.floor(n)); var w=lk2w(); if(w){ w.coins=n; try{ localStorage.setItem(WKEY,JSON.stringify(w)); }catch(e){} return; } var o=storeObj(); o.coins=n; try{ localStorage.setItem(WKEY,JSON.stringify(o)); }catch(e){} }
+function sRead(){try{var r=localStorage.getItem(SKEY);if(r){var p=JSON.parse(r);if(p)return p;}}catch(e){}return {};}
+function sWrite(o){try{localStorage.setItem(SKEY,JSON.stringify(o));}catch(e){}}
+var runCoins=0,runActive=false,gambled=false;
+var btn=document.createElement('button');btn.id='lfBtn';btn.type='button';btn.setAttribute('aria-label','Coin shop');
+var panel=document.createElement('div');panel.id='lfPanel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Coin shop');
+var modal=document.createElement('div');modal.id='lfModal';
+function mount(){if(document.body){document.body.appendChild(btn);document.body.appendChild(panel);document.body.appendChild(modal);}else{setTimeout(mount,50);}}
+mount();
+function chip(){btn.textContent='\uD83D\uDED2 \uD83E\uDE99 '+wRead()+(runActive&&runCoins>0?' (run +'+runCoins+')':'');}
+function floater(txt){try{
+ var live=document.querySelectorAll('.lfFloater');if(live.length>6)return;
+ var el=document.createElement('div');el.className='lfFloater';el.textContent=txt;
+ document.body.appendChild(el);setTimeout(function(){el.remove();},1000);
+}catch(e){}}
+function confetti(){try{
+ if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ var cols=['#facc15','#22d3ee','#f472b6','#4ade80','#c084fc'];
+ for(var i=0;i<26;i++){var s=document.createElement('span');s.className='lfConfetti';
+  s.style.left=(8+Math.random()*84)+'vw';s.style.background=cols[i%cols.length];
+  document.body.appendChild(s);
+  if(s.animate){s.animate([{transform:'translateY(0) rotate(0deg)',opacity:1},{transform:'translateY('+(55+Math.random()*35)+'vh) rotate('+(Math.random()*540-270)+'deg)',opacity:0}],{duration:1100+Math.random()*700,easing:'cubic-bezier(.2,.7,.3,1)'});}
+  setTimeout((function(el){return function(){el.remove();};})(s),2000);}
+}catch(e){}}
+function itemById(id){for(var i=0;i<cfg.items.length;i++)if(cfg.items[i].id===id)return cfg.items[i];return null;}
+var LF={
+ slug:slug,
+ wallet:function(){return wRead();},
+ runEarned:function(){return runCoins;},
+ beginRun:function(){runCoins=0;runActive=true;gambled=false;chip();},
+ endRun:function(){runActive=false;chip();},
+ /* earn(): gameplay earnings - Coin Doubler applies. addRaw(): exact amounts (gambles/chests) - no doubler, so stated EV stays exact. */
+ earn:function(n){if(!n)return 0;var m=LF.owned('doubler')?2:1;var v=n*m;wWrite(wRead()+v);if(runActive)runCoins+=v;chip();floater('+'+v+' \uD83E\uDE99');return v;},
+ addRaw:function(n){if(!n)return 0;wWrite(wRead()+n);if(runActive)runCoins+=n;chip();return n;},
+ spend:function(n){var w=wRead();if(w<n)return false;wWrite(w-n);chip();return true;},
+ owned:function(id){var s=sRead();return !!s[id];},
+ charges:function(id){var s=sRead();return s[id]|0;},
+ buy:function(id){var it=itemById(id);if(!it)return false;var s=sRead();
+  if(it.type==='perm'&&s[id])return false;
+  if(it.type==='charge'&&(s[id]|0)>=(it.max||3))return false;
+  if(!LF.spend(it.price))return false;
+  s[id]=it.type==='perm'?1:(s[id]|0)+1;sWrite(s);renderPanel();return true;},
+ useCharge:function(id){var s=sRead();if((s[id]|0)<=0)return false;s[id]--;sWrite(s);renderPanel();return true;},
+ setPlaying:function(b){if(b)btn.classList.add('lf-playing');else btn.classList.remove('lf-playing');},
+ confetti:confetti,
+ /* Double-or-Nothing on this run's coins. Stated odds: 50/50. Win: +R (run coins doubled). Lose: -R (clamped to wallet).
+    EV = 0.5*(+R) + 0.5*(-R) = 0 - a fair bet, no house edge. One shot per run. */
+ gambleRun:function(){if(gambled||runCoins<=0)return{ok:false};gambled=true;var R=runCoins;
+  if(Math.random()<0.5){wWrite(wRead()+R);chip();return{ok:true,win:true,amount:R};}
+  var loss=Math.min(R,wRead());wWrite(wRead()-loss);chip();return{ok:true,win:false,amount:loss};},
+ renderGamble:function(el,onDone){el.innerHTML='';var R=runCoins;
+  if(R<=0){el.innerHTML='<div>No coins earned this run - nothing to bet.</div>';if(onDone)onDone('none');return;}
+  var p=document.createElement('div');p.textContent='You earned '+R+' \uD83E\uDE99 this run. Cash out, or bet them: 50/50 Double-or-Nothing (win +'+R+', lose -'+R+', EV 0 - a fair bet).';
+  var b1=document.createElement('button');b1.type='button';b1.textContent='Keep '+R+' \uD83E\uDE99';
+  var b2=document.createElement('button');b2.type='button';b2.textContent='\uD83C\uDFB2 Double or Nothing';
+  el.appendChild(p);el.appendChild(b1);el.appendChild(b2);
+  function lock(res,msg){b1.disabled=true;b2.disabled=true;var d=document.createElement('div');d.textContent=msg;el.appendChild(d);if(onDone)onDone(res);}
+  b1.addEventListener('click',function(){lock('cash','Kept '+R+' \uD83E\uDE99. Smart. Boring, but smart.');});
+  b2.addEventListener('click',function(){var r=LF.gambleRun();if(!r.ok){lock('none','Bet unavailable.');return;}
+   if(r.win){confetti();lock('win','\uD83C\uDF89 DOUBLED! +'+r.amount+' \uD83E\uDE99');}
+   else{lock('lose','\uD83D\uDCA8 Gone. -'+r.amount+' \uD83E\uDE99. The house sends its regards.');}});},
+ /* Chest gamble (Neon Merge): rules are printed on the modal BEFORE the player commits.
+    Caller passes exact numbers; EV text is computed from them so the stated EV is always the real EV. */
+ openChest:function(opts,cb){var cost=opts.cost,prize=opts.prize,prob=opts.prob;
+  var ev=(prob*prize-cost).toFixed(1);
+  modal.innerHTML='<div class="lfCard"><h3>\uD83C\uDF81 Mystery Chest</h3>'
+  +'<div>Pay <b>'+cost+' \uD83E\uDE99</b> to open.<br>'+Math.round(prob*100)+'% chance: win <b>'+prize+' \uD83E\uDE99</b>.<br>'+Math.round((1-prob)*100)+'% chance: nothing.<br>Expected value: '+(ev>=0?'+':'')+ev+' \uD83E\uDE99 per open.</div>'
+  +'<button type="button" id="lfChestOpen">Open - pay '+cost+' \uD83E\uDE99</button>'
+  +'<button type="button" class="lfGhost" id="lfChestSkip">No thanks</button></div>';
+  modal.classList.add('open');
+  var openBtn=modal.querySelector('#lfChestOpen'),skipBtn=modal.querySelector('#lfChestSkip');
+  if(wRead()<cost){openBtn.disabled=true;openBtn.textContent='Need '+cost+' \uD83E\uDE99 (you have '+wRead()+')';}
+  var done=false;
+  function close(res){if(done)return;done=true;modal.classList.remove('open');modal.innerHTML='';if(cb)cb(res);}
+  openBtn.addEventListener('click',function(){if(done)return;if(!LF.spend(cost)){close('poor');return;}
+   if(Math.random()<prob){LF.addRaw(prize);confetti();close('win');}else{close('lose');}});
+  skipBtn.addEventListener('click',function(){close('skip');});}
+};
+window.LoopF=LF;
+function renderPanel(){chip();var s=sRead();
+ var h='<h3>\uD83E\uDE99 Coin Shop - '+slug.replace(/-/g,' ')+'</h3><div>Wallet: <b>'+wRead()+' \uD83E\uDE99</b> - shared across all 5 loop games.</div>';
+ if(!cfg.items.length)h+='<div class="lfNote">No shop items for this game yet.</div>';
+ for(var i=0;i<cfg.items.length;i++){var it=cfg.items[i];var own=it.type==='perm'?!!s[it.id]:(s[it.id]|0)>0;
+  var label,dis='';
+  if(it.type==='perm'){label=own?'OWNED':'Buy - '+it.price+' \uD83E\uDE99';dis=own||wRead()<it.price?' disabled':'';}
+  else{var c=s[it.id]|0;label='Buy - '+it.price+' \uD83E\uDE99 ('+c+'/'+(it.max||3)+')';dis=(c>=(it.max||3)||wRead()<it.price)?' disabled':'';}
+  h+='<div class="lfItem"><div><b>'+it.icon+' '+it.name+'</b><span class="lfDesc">'+it.desc+'</span></div><button type="button" data-lf-buy="'+it.id+'"'+dis+'>'+label+'</button></div>';}
+ h+='<div class="lfNote">Coins drop in-game: pops, merges, hits and catches pay out. Shop effects apply from your next run (charges work mid-run).</div>';
+ panel.innerHTML=h;
+ var bs=panel.querySelectorAll('[data-lf-buy]');
+ for(var j=0;j<bs.length;j++){bs[j].addEventListener('click',function(){LF.buy(this.getAttribute('data-lf-buy'));});}
+}
+btn.addEventListener('click',function(){panel.classList.toggle('open');renderPanel();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){panel.classList.remove('open');}});
+renderPanel();
+}catch(e){}})();
+</script>
+<!-- /loopf-v1 -->
 
 </body>
 </html>
