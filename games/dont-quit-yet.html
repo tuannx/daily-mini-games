@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DON'T QUIT YET! — Day 87</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}body{background:#070714;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif;color:#fff;overflow:hidden}
+h1{font-size:20px;margin:8px;color:#7CFC00;text-shadow:0 0 12px #22d3ee}
+#hud{display:flex;gap:14px;font-size:15px;font-weight:bold;margin:4px;flex-wrap:wrap;justify-content:center}
+canvas{background:linear-gradient(#0b1a2a,#141433);border:2px solid #7CFC00;border-radius:8px;touch-action:none;max-width:96vw;cursor:pointer}
+button{background:#7CFC00;color:#111;border:0;padding:10px 22px;font-size:16px;font-weight:bold;border-radius:8px;cursor:pointer;margin:6px;min-height:44px;min-width:44px}
+#msg{font-size:14px;min-height:20px;color:#7df9ff}
+button:focus-visible{outline:3px solid #7df9ff;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<h1>🏋️ DON'T QUIT YET!</h1>
+<div id="hud"><span id="score">Score 0</span><span id="lives">❤️❤️❤️</span><span id="time">60s</span><span id="best">Best 0</span></div>
+<div id="msg">Catch the glow. Dodge the junk!</div>
+<canvas id="c" width="420" height="560" aria-label="Don't Quit Yet game area"></canvas>
+<button id="btn">▶ START</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=420,H=560,PY=486;
+let S=null,raf=null,last=0,keys={};
+const bestKey='dq87_best',skinKey='dq87_skin';
+let best=+(localStorage.getItem(bestKey)||0),skin=localStorage.getItem(skinKey)||'';
+document.getElementById('best').textContent='Best '+best;
+function beep(f,d=0.08,type='square',v=0.05){try{const a=beep.a||(beep.a=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);}catch(e){}}
+function newGame(){S={t:0,left:60,score:0,combo:0,lives:3,items:[],parts:[],pop:'',popT:0,over:false,spawn:0,shake:0,px:W/2,pvx:0,targetX:null,squash:0,dizzy:0,beltDir:1,beltT:0,beltWarned:false,fleeWarned:false,goldSpawned:false,nearCd:0};for(let i=0;i<4;i++)spawnItem(true);loop();}
+function spawnItem(anywhere){
+ const t=S.t,r=Math.random();let kind;
+ if(t>=40&&!S.goldSpawned&&r<0.09){kind='gold';S.goldSpawned=true;}
+ else if(t>=25&&r<0.13)kind='couch';
+ else if(r<0.52)kind=(Math.random()<0.5?'broccoli':'water');
+ else kind=(Math.random()<0.5?'donut':'burger');
+ const good=(kind==='broccoli'||kind==='water'||kind==='gold');
+ S.items.push({x:34+Math.random()*(W-68),y:anywhere?-20-Math.random()*260:-30,vy:0,vx:0,kind,good,r:kind==='couch'?30:kind==='gold'?20:22,ph:Math.random()*6,near:false,legs:0});
+}
+function loop(){if(!S||S.over)return;update();draw();raf=requestAnimationFrame(loop);}
+function update(){
+ const now=performance.now()/1000,dt=Math.min(0.033,now-(last||now));last=now;
+ S.t+=dt;S.left=Math.max(0,60-S.t);
+ // L12 auto-escalation: fall speed grows with time, no spawn table
+ const fall=140+S.t*3.2;
+ S.spawn-=dt;const rate=Math.max(0.42,0.92-S.t*0.008);if(S.spawn<=0){spawnItem(false);S.spawn=rate;}
+ // belt twist from 12s: drag direction flips every 8s, state stays visible on the belt itself (L9)
+ if(S.t>=12){S.beltT+=dt;if(!S.beltWarned){S.beltWarned=true;S.pop='BELT REVERSED!';S.popT=0.9;}if(S.beltT>=8){S.beltT=0;S.beltDir*=-1;S.pop=S.beltDir>0?'BELT ►►':'◄◄ BELT';S.popT=0.7;}}
+ if(S.t>=25&&!S.fleeWarned){S.fleeWarned=true;S.pop='THEY GOT LEGS!';S.popT=0.9;}
+ // player movement: input + belt drag fighting
+ let inp=0;if(keys.left)inp-=1;if(keys.right)inp+=1;
+ if(S.targetX!=null){const d=S.targetX-S.px;inp=Math.max(-1,Math.min(1,d/40));if(Math.abs(d)<4)inp=0;}
+ const drag=S.t>=12?S.beltDir*95:35; // belt always creeps right before twist, drags hard after
+ S.pvx=inp*340+drag;
+ S.px=Math.max(30,Math.min(W-30,S.px+S.pvx*dt));
+ if(S.squash>0)S.squash-=dt;if(S.dizzy>0)S.dizzy-=dt;if(S.nearCd>0)S.nearCd-=dt;
+ for(const b of S.items){
+  b.vy=fall*(b.kind==='couch'?0.82:1);b.y+=b.vy*dt;b.ph+=dt*5;
+  if(b.kind==='gold')b.x+=Math.sin(S.t*6+b.ph)*120*dt;
+  // twist from 25s: healthy items sprout legs and flee the hero
+  if(b.good&&b.kind!=='gold'&&S.t>=25&&b.y>60&&b.y<PY-70){b.legs=1;const away=b.x<S.px?1:-1;b.x+=away*85*dt;}
+  b.x=Math.max(24,Math.min(W-24,b.x));
+  // collision with hero
+  if(Math.abs(b.y-PY)<30&&Math.abs(b.x-S.px)<(b.r+26)){
+   b.dead=true;burst(b.x,b.y,b.good?'#7CFC00':'#ff3355',b.good?16:22);
+   if(b.good){S.combo++;const pts=(b.kind==='gold'?50:10)*Math.max(1,S.combo>4?2:1);S.score+=b.kind==='gold'?50:pts;S.squash=0.18;S.pop=b.kind==='gold'?'GOLDEN! +50':'+'+pts+(S.combo>2?' xCOMBO':'');S.popT=0.7;beep(b.kind==='gold'?980:520+S.combo*40,0.09,'sine',0.07);}
+   else{S.lives--;S.combo=0;S.shake=0.35;S.dizzy=0.6;S.pop=b.kind==='couch'?'THE COUCH WINS!':'JUNKED!';S.popT=0.9;beep(130,0.22,'sawtooth',0.09);if(S.lives<=0){gameOver();return;}}
+  }
+  // near miss: hazard passes close beside hero
+  if(!b.good&&!b.near&&S.nearCd<=0&&Math.abs(b.y-PY)<14&&Math.abs(b.x-S.px)>=b.r+26&&Math.abs(b.x-S.px)<b.r+54){b.near=true;S.nearCd=0.5;S.score+=5;S.pop='SO CLOSE! +5';S.popT=0.6;beep(760,0.06,'sine',0.05);}
+  if(b.y>H+36)b.dead=true;
+ }
+ S.items=S.items.filter(b=>!b.dead);
+ S.parts=S.parts.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=240*dt;p.life-=dt;return p.life>0;});
+ if(S.popT>0)S.popT-=dt;if(S.shake>0)S.shake-=dt;
+ if(S.score>=200&&!skin){skin='🕶️';localStorage.setItem(skinKey,'🕶️');}
+ hud();if(S.left<=0)gameOver();
+}
+function burst(x,y,col,n){for(let i=0;i<(n||16);i++)S.parts.push({x,y,vx:(Math.random()-0.5)*320,vy:(Math.random()-0.5)*320,life:0.55,col});}
+function gameOver(){if(!S||S.over)return;S.over=true;cancelAnimationFrame(raf);
+ if(S.score>best){best=S.score;localStorage.setItem(bestKey,best);}
+ const lines=['Day 1. The couch already won.','Quitter\u2019s Day came early for you.','The donut sends its regards.','Your resolution filed for divorce.'];
+ const line=S.lives<=0?lines[Math.floor(Math.random()*lines.length)]:'You survived January 1st. Barely.';
+ const rank=S.score>=420?'RESOLUTION LEGEND':S.score>=240?'GYM REGULAR':S.score>=120?'JANUARY SURVIVOR':'PROFESSIONAL QUITTER';
+ draw();ctx.fillStyle='rgba(0,0,0,0.74)';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#7CFC00';ctx.font='bold 26px Arial';ctx.textAlign='center';ctx.fillText('GAME OVER',W/2,H/2-54);
+ ctx.fillStyle='#fff';ctx.font='16px Arial';ctx.fillText(line,W/2,H/2-22);
+ ctx.fillText('Score '+S.score+'  \u2022  Best '+best,W/2,H/2+8);
+ ctx.fillText(rank+(skin?'  \u2022  Unlocked '+skin:''),W/2,H/2+34);
+ const b=document.getElementById('btn');b.textContent='\u21BB ONE MORE TRY';b.style.display='inline-block';
+ document.getElementById('msg').textContent='Tap copy result below, then retry!';
+ const old=document.getElementById('cp');if(old)old.remove();
+ const cp=document.createElement('button');cp.id='cp';cp.textContent='\uD83D\uDCCB COPY RESULT';cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText('I scored '+S.score+' ('+rank+') in DON\u2019T QUIT YET! '+line+' https://tuannx.github.io/daily-mini-games/games/dont-quit-yet.html');cp.textContent='COPIED!';};
+ b.parentNode.insertBefore(cp,b.nextSibling);setTimeout(()=>cp.remove(),8000);hud();
+}
+function hud(){document.getElementById('score').textContent='Score '+S.score+(S.combo>1?'  Combo x'+S.combo:'');document.getElementById('lives').textContent='❤️'.repeat(Math.max(0,S.lives));document.getElementById('time').textContent=Math.ceil(S.left)+'s';document.getElementById('best').textContent='Best '+Math.max(best,S.score);}
+function face(x,y,mode){
+ ctx.fillStyle='#111';ctx.beginPath();
+ if(mode==='angry'){ctx.fillRect(x-10,y-8,7,3);ctx.fillRect(x+3,y-5,7,3);ctx.arc(x-5,y-1,2.2,0,7);ctx.fill();ctx.beginPath();ctx.arc(x+5,y-1,2.2,0,7);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y+10,5,1.15*Math.PI,1.85*Math.PI);ctx.stroke();}
+ else if(mode==='dizzy'){ctx.font='bold 10px Arial';ctx.textAlign='center';ctx.fillText('><',x,y+2);}
+ else if(mode==='smug'){ctx.arc(x-6,y-3,2.2,0,7);ctx.fill();ctx.beginPath();ctx.arc(x+6,y-3,2.2,0,7);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-6,y+7);ctx.lineTo(x+6,y+7);ctx.stroke();}
+ else{ctx.arc(x-6,y-3,2.4,0,7);ctx.fill();ctx.beginPath();ctx.arc(x+6,y-3,2.4,0,7);ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y+1,6,0.15*Math.PI,0.85*Math.PI);ctx.stroke();}
+}
+function drawItem(b){
+ const sq=1+Math.sin(S.t*6+b.ph)*0.07;ctx.save();ctx.translate(b.x,b.y);
+ if(b.good){ctx.shadowColor=b.kind==='gold'?'#ffd700':'#7CFC00';ctx.shadowBlur=16;}
+ ctx.scale(sq,1/sq);
+ if(b.kind==='broccoli'){ctx.fillStyle='#2ecc71';ctx.beginPath();ctx.arc(0,-4,15,0,7);ctx.arc(-10,2,10,0,7);ctx.arc(10,2,10,0,7);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#27ae60';ctx.fillRect(-4,6,8,10);face(0,-2,'happy');}
+ else if(b.kind==='water'){ctx.fillStyle='#7df9ff';ctx.beginPath();ctx.roundRect(-9,-16,18,32,6);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#0288d1';ctx.fillRect(-9,-2,18,6);face(0,6,'happy');}
+ else if(b.kind==='gold'){ctx.fillStyle='#ffd700';ctx.beginPath();ctx.arc(0,0,13,0,7);ctx.fill();ctx.shadowBlur=0;ctx.fillRect(-22,-6,9,12);ctx.fillRect(13,-6,9,12);ctx.font='14px Arial';ctx.textAlign='center';ctx.fillText('👑',0,-18);face(0,0,'happy');}
+ else if(b.kind==='donut'){ctx.fillStyle='#ff5f8f';ctx.beginPath();ctx.arc(0,0,20,0,7);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#141433';ctx.beginPath();ctx.arc(0,0,7,0,7);ctx.fill();face(0,-4,'angry');}
+ else if(b.kind==='burger'){ctx.fillStyle='#f4a742';ctx.beginPath();ctx.arc(0,-6,18,Math.PI,0);ctx.fill();ctx.fillRect(-18,4,36,7);ctx.shadowBlur=0;ctx.fillStyle='#8bc34a';ctx.fillRect(-18,0,36,4);face(0,-8,'angry');}
+ else if(b.kind==='couch'){ctx.fillStyle='#b03a5b';ctx.beginPath();ctx.roundRect(-34,-14,68,28,8);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#8e2f49';ctx.fillRect(-34,-20,68,10);face(0,0,'smug');}
+ ctx.restore();
+ // fleeing legs under healthy items from 25s
+ if(b.legs){ctx.strokeStyle='#7CFC00';ctx.lineWidth=3;const lp=Math.sin(S.t*18+b.ph)*6;ctx.beginPath();ctx.moveTo(b.x-7,b.y+14);ctx.lineTo(b.x-7+lp,b.y+24);ctx.moveTo(b.x+7,b.y+14);ctx.lineTo(b.x+7-lp,b.y+24);ctx.stroke();}
+}
+function draw(){
+ ctx.save();if(S.shake>0)ctx.translate((Math.random()-0.5)*8,(Math.random()-0.5)*8);
+ // bouncing gym crowd (background objects)
+ for(let i=0;i<5;i++){const cx=42+i*84,cy=54+Math.sin(S.t*3+i*1.7)*6;ctx.fillStyle=i%2?'#2a2a5e':'#233a5e';ctx.beginPath();ctx.arc(cx,cy,17,0,7);ctx.fill();ctx.fillStyle='#ffd9a0';ctx.beginPath();ctx.arc(cx,cy-3,9,0,7);ctx.fill();ctx.fillStyle='#888';ctx.fillRect(cx-24,cy-14,7,5);ctx.fillRect(cx+17,cy-14,7,5);}
+ // treadmill: belt state stays visible (arrows + purple tint while reversed-drag is active)
+ const rev=S.t>=12;
+ ctx.fillStyle=rev?'#3b1d5e':'#1d2b4d';ctx.fillRect(0,PY+26,W,H-PY-26);
+ ctx.fillStyle=rev?'#a855f7':'#22d3ee';ctx.font='bold 22px Arial';ctx.textAlign='center';
+ const off=(S.t*90*(rev?S.beltDir:1))%44;
+ for(let x=-44+off;x<W+44;x+=44)ctx.fillText(S.beltDir>0||!rev?'►':'◄',x,PY+58);
+ ctx.fillStyle='#39415f';ctx.fillRect(0,PY+22,W,5);
+ for(const b of S.items)drawItem(b);
+ // hero dumbbell: squash on catch, dizzy face when hit, muscles (side plates) grow with combo
+ ctx.save();ctx.translate(S.px,PY);const sq=S.squash>0?0.78:1+Math.sin(S.t*8)*0.03;ctx.scale(1/Math.sqrt(sq),sq);
+ const grow=Math.min(8,S.combo*1.2);
+ ctx.fillStyle='#ffd700';ctx.beginPath();ctx.arc(0,0,19,0,7);ctx.fill();
+ ctx.fillStyle='#c0c0c0';ctx.fillRect(-34-grow,-8,11+grow,16);ctx.fillRect(23,-8,11+grow,16);ctx.fillStyle='#888';ctx.fillRect(-40-grow,-5,6,10);ctx.fillRect(34+grow,-5,6,10);
+ face(0,0,S.dizzy>0?'dizzy':'happy');ctx.restore();
+ if(skin){ctx.font='22px Arial';ctx.textAlign='left';ctx.fillText(skin,S.px-10,PY-34);}
+ for(const p of S.parts){ctx.globalAlpha=Math.max(0,p.life*1.8);ctx.fillStyle=p.col;ctx.fillRect(p.x-3,p.y-3,6,6);ctx.globalAlpha=1;}
+ if(S.popT>0){ctx.fillStyle='#ffd700';ctx.font='bold 23px Arial';ctx.textAlign='center';ctx.fillText(S.pop,W/2,118);}
+ ctx.restore();
+}
+function pos(e){const r=cv.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return{x:(t.clientX-r.left)*(W/r.width),y:(t.clientY-r.top)*(H/r.height)};}
+cv.addEventListener('pointerdown',e=>{if(S)S.targetX=pos(e).x;});
+cv.addEventListener('pointermove',e=>{if(S&&e.buttons)S.targetX=pos(e).x;});
+cv.addEventListener('pointerup',()=>{if(S)S.targetX=null;});
+window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.left=true;if(e.key==='ArrowRight')keys.right=true;});
+window.addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.left=false;if(e.key==='ArrowRight')keys.right=false;});
+document.getElementById('btn').onclick=()=>{document.getElementById('btn').style.display='none';const cp=document.getElementById('cp');if(cp)cp.remove();document.getElementById('msg').textContent='Catch the glow. Dodge the junk!';last=0;newGame();};
+</script></body></html>

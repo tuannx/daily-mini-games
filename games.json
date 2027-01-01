@@ -771,5 +771,14 @@
   "mechanic": "Sequence-tap countdown (tap falling numbers 10→1 in order; numbers swap value mid-fall at 12s, dud bombs at 25s, fleeing golden 2027 at 40s)",
   "tagline": "Tap 10 to 1 in order. At 12s the numbers start LYING about what they are.",
   "title": "COUNTDOWN LIES!"
+ },
+ {
+  "date": "2027-01-01",
+  "day": 87,
+  "emoji": "🏋️",
+  "file": "games/dont-quit-yet.html",
+  "mechanic": "Treadmill resolution catcher (belt-drag reverses, healthy items flee)",
+  "tagline": "Catch the greens. Dodge the donuts. At 12s the treadmill REVERSES.",
+  "title": "DON'T QUIT YET!"
  }
 ]
