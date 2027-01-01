@@ -148,6 +148,10 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   function beep(f, d, t, g) { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), v = AC.createGain(); o.type = t || 'square'; o.frequency.value = f; v.gain.value = g || 0.05; o.connect(v); v.connect(AC.destination); o.start(); v.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + (d || 0.09)); o.stop(AC.currentTime + (d || 0.09)); } catch (e) {} }
   const sJump = () => beep(540, 0.07, 'square', 0.045), sPop = () => beep(880, 0.07, 'triangle', 0.06), sHit = () => beep(160, 0.18, 'sawtooth', 0.07), sWin = () => { beep(990, 0.08); setTimeout(() => beep(1480, 0.1), 60); };
   let speed, dist, score, t;
+  /* per-game-craft-1: checkpoint ladder — the endless run had no finite goal inside it (only "score"). Crossing a checkpoint is a banked sub-goal; best checkpoint persists across runs. */
+  const CHECKPOINTS = [500, 1000, 1750, 2500, 3500, 5000, 7500, 10000];
+  const CKKEY = 'neon-dash-best-checkpoint';
+  let bestCheckpoint = +(localStorage.getItem(CKKEY) || 0), ckIdx = 0;
   let obstacles, coins, particles, stars;
   const player = { x: 150, y: GROUND - 46, w: 46, h: 46, vy: 0, jumps: 0, rot: 0, trail: [] };
 
@@ -158,6 +162,8 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     player.y = GROUND - player.h; player.vy = 0; player.jumps = 0; player.rot = 0; player.trail = [];
     scoreEl.textContent = '0'; speedEl.textContent = '1.0×';
     spawnTimer = 0;
+    spawnCount = 0;
+    ckIdx = 0;
   }
   let spawnTimer = 0;
 
@@ -175,8 +181,16 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   document.body.appendChild(slowBtn);
   addEventListener('keydown', e => { if (e.code === 'KeyS') lfSlowmo(); });
 
+  let spawnCount = 0;
   function spawn() {
+    spawnCount++;
     const r = Math.random();
+    /* per-game-craft-1 (2027-01-01): measured — a focused bot died at ~11s/score 608 and a no-jump run at 3s/93; the opening threw 3-spike clusters and floating blocks immediately. First 3 spawns are now teaching spawns (single spike or single low block) so a new player learns the jump before the full table opens. */
+    if (spawnCount <= 3) {
+      if (spawnCount % 2 === 1) obstacles.push({ type:'spike', x: W, w: 32, h: 40 });
+      else obstacles.push({ type:'block', x: W, w: 36, h: 46 });
+      return;
+    }
     if (r < 0.55) { // spike cluster
       const n = 1 + Math.floor(Math.random()*3);
       for (let i = 0; i < n; i++) obstacles.push({ type:'spike', x: W + i*34, w: 32, h: 40 });
@@ -220,7 +234,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     draw(0);
     score = Math.floor(score);
     if (score > best) { best = score; localStorage.setItem(KEY, best); bestEl.textContent = best; }
-    document.getElementById('finalScore').textContent = 'Score: ' + score + '  ·  Best: ' + best;
+    document.getElementById('finalScore').textContent = 'Score: ' + score + '  ·  Best: ' + best + '  ·  Checkpoints: ' + ckIdx + '/' + CHECKPOINTS.length + (bestCheckpoint ? ' (best ' + bestCheckpoint.toLocaleString() + ')' : '');
     if (window.LoopF) {
       LoopF.endRun(); LoopF.setPlaying(false);
       let g = document.getElementById('lfGamble');
@@ -253,12 +267,19 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     if (lfInvulnT > 0) lfInvulnT -= f;
     if (lfComboT > 0) { lfComboT -= f; if (lfComboT <= 0) lfCombo = 0; } // combo decay: chain dies after 1.6s without an orb
     t += f;
-    speed = 6 + Math.min(7, dist/2600);
+    speed = 6 + Math.min(7, dist/2000); // per-game-craft-1: was dist/2600 — full speed needed score ~2,600, beyond almost every run (bot died at 608, speed 1.2x); ramp now completes at dist 14,000
     dist += speed * f; score += speed * f * 0.12;
     scoreEl.textContent = Math.floor(score);
     speedEl.textContent = (speed/6).toFixed(1) + '×';
     // Milestone (dopamine + money): every 500 pts banks +10 coins with confetti
     while (Math.floor(score) >= lfMs) { if (window.LoopF) { LoopF.earn(5); LoopF.confetti(); } lfText(W/2, 110, '🎯 ' + lfMs + ' PTS! +5 🪙'); lfMs += 500; if (msNextEl) msNextEl.textContent = lfMs; }
+    // Checkpoint ladder: finite sub-goals inside the endless run (goal-gradient). Banked forever once crossed.
+    while (ckIdx < CHECKPOINTS.length && Math.floor(score) >= CHECKPOINTS[ckIdx]) {
+      const cp = CHECKPOINTS[ckIdx]; ckIdx++;
+      if (cp > bestCheckpoint) { bestCheckpoint = cp; try { localStorage.setItem(CKKEY, bestCheckpoint); } catch (e) {} }
+      lfText(W/2, 150, '🏁 CHECKPOINT ' + cp.toLocaleString() + '!' + (ckIdx < CHECKPOINTS.length ? '  Next: ' + CHECKPOINTS[ckIdx].toLocaleString() : '  FINAL!'), '#4ade80');
+      sWin();
+    }
 
     // player physics
     player.vy += 0.72 * f; player.y += player.vy * f;
