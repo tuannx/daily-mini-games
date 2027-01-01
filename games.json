@@ -780,5 +780,14 @@
   "mechanic": "Treadmill resolution catcher (belt-drag reverses, healthy items flee)",
   "tagline": "Catch the greens. Dodge the donuts. At 12s the treadmill REVERSES.",
   "title": "DON'T QUIT YET!"
+ },
+ {
+  "date": "2027-01-01",
+  "day": 88,
+  "emoji": "☀️",
+  "file": "games/neon-sun-odyssey.html",
+  "mechanic": "Full game — loop-first Suika-style merger: 12 chapters, 6-track upgrade tree, daily quests, prestige (drop orbs, merge up the ladder, forge two NEON SUNS into a SUPERNOVA)",
+  "tagline": "Drop. Merge. Forge two NEON SUNS — smash them into a SUPERNOVA. A full game: chapters, upgrades, quests, prestige.",
+  "title": "Neon Sun Odyssey"
  }
 ]
