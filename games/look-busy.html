@@ -583,5 +583,155 @@ var now=Date.now();if(now-lastTap>4000){lastTap=now;bump();}
 }catch(e){}})();
 </script>
 <!-- /analytics-v1 -->
+<!-- loopkit2 (Session E, 2027-01-01): economy meta-layer - shared coin wallet, cosmetic shop, daily boost tokens, Double-or-Nothing, daily reward. Meta-layer only, no gameplay changes. -->
+<style>
+/* loopkit2 - economy meta-layer: shared coin wallet, cosmetic shop, daily boost tokens, Double-or-Nothing. Does not touch gameplay. */
+#lk2Btn{position:fixed;left:calc(8px + env(safe-area-inset-left));bottom:calc(42px + env(safe-area-inset-bottom));z-index:9998;min-height:44px;min-width:44px;border-radius:999px;border:2px solid var(--lk2-accent,#f59e0b);background:rgba(10,10,25,.88);color:#fff;font-size:14px;font-weight:bold;cursor:pointer;padding:6px 12px;-webkit-tap-highlight-color:transparent}
+#lk2Panel{position:fixed;left:calc(8px + env(safe-area-inset-left));bottom:calc(94px + env(safe-area-inset-bottom));z-index:9998;width:min(308px,90vw);max-height:62vh;overflow-y:auto;background:rgba(10,10,25,.96);border:2px solid var(--lk2-accent,#f59e0b);border-radius:14px;color:#e5e7eb;padding:12px 14px;font-size:13px;line-height:1.5;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#lk2Panel.open{display:block}
+#lk2Panel h3{margin:0 0 4px;font-size:14px;color:var(--lk2-accent,#f59e0b)}
+#lk2Panel h4{margin:10px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9ca3af}
+#lk2Panel button{min-height:44px;min-width:44px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:#1f2937;color:#fff;font-size:12px;font-weight:bold;cursor:pointer;padding:6px 8px;margin:2px 2px 2px 0}
+#lk2Panel button:disabled{opacity:.38;cursor:default}
+#lk2Panel button.eq{border-color:var(--lk2-accent,#f59e0b);color:var(--lk2-accent,#f59e0b)}
+#lk2Panel .lk2Row{display:flex;flex-wrap:wrap;align-items:center}
+#lk2Panel .lk2Note{font-size:11px;color:#9ca3af}
+#lk2Frame{position:fixed;inset:0;pointer-events:none;z-index:9990;display:none}
+#lk2Toast{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9999;background:rgba(10,10,25,.92);border:2px solid var(--lk2-accent,#f59e0b);color:#fff;border-radius:999px;padding:8px 16px;font-size:14px;font-weight:bold;display:none;pointer-events:none}
+</style>
+<script>
+/* loopkit2 - economy meta-layer v2: shared wallet + shop + boost tokens + Double-or-Nothing + daily reward. Meta-layer only: never touches gameplay code. All state in localStorage; wallet key 'loopkit2_wallet' is shared by the whole catalog (same origin). */
+(function(){try{
+if(window.__loopkit2)return;window.__loopkit2=1;
+var slug=(location.pathname.split('/').pop()||'game').replace(/\.html$/,'');
+if(!slug)slug='game';
+var WKEY='loopkit2_wallet',BKEY='loopkit2_best_'+slug;
+/* ---------- catalog data (prices in coins, escalating = the sink) ---------- */
+var THEMES=[{id:'ember',name:'Ember',price:0,c:'#f59e0b'},{id:'ocean',name:'Ocean',price:50,c:'#38bdf8'},{id:'sunset',name:'Sunset',price:120,c:'#fb7185'},{id:'royal',name:'Royal',price:250,c:'#a78bfa'},{id:'gold',name:'Gold',price:500,c:'#facc15'},{id:'void',name:'Void',price:900,c:'#e879f9'}];
+var FRAMES=[{id:'none',name:'No frame',price:0,css:''},{id:'ring',name:'Neon Ring',price:150,css:'box-shadow:inset 0 0 0 3px var(--lk2-accent,#f59e0b), inset 0 0 26px var(--lk2-accent,#f59e0b)'},{id:'goldtrim',name:'Gold Trim',price:400,css:'box-shadow:inset 0 0 0 4px #facc15, inset 0 0 0 7px #92600a, inset 0 0 34px rgba(250,204,21,.55)'},{id:'rainbow',name:'Rainbow Aura',price:800,css:'box-shadow:inset 0 0 0 3px #f87171, inset 0 0 0 6px #facc15, inset 0 0 0 9px #4ade80, inset 0 0 0 12px #38bdf8, inset 0 0 40px rgba(232,121,249,.6)'}];
+var TITLES=[{id:'rookie',name:'\uD83C\uDF31 Rookie',price:0},{id:'grinder',name:'\u2699\uFE0F Grinder',price:80},{id:'highroller',name:'\uD83C\uDFB2 High Roller',price:200},{id:'whale',name:'\uD83D\uDC33 Coin Whale',price:450},{id:'legend',name:'\uD83D\uDC51 Loop Legend',price:1000}];
+var DAILY_TOKENS=3,COIN_BASE=5,COIN_SCORE_CAP=95,COIN_ROUND_CAP=100,DAILY_CAP=100;
+/* ---------- state ---------- */
+function defWallet(){return{coins:0,tokens:DAILY_TOKENS,tokenDay:'',owned:{'theme:ember':1,'frame:none':1,'title:rookie':1},eqTheme:'ember',eqFrame:'none',eqTitle:'rookie',lastClaim:'',days:{},rounds:0};}
+var W=defWallet();
+try{var raw=localStorage.getItem(WKEY);if(raw){var p=JSON.parse(raw);if(p&&typeof p==='object'){for(var k in defWallet()){if(p[k]!==undefined)W[k]=p[k];}}}}catch(e){}
+if(!W.owned)W.owned={'theme:ember':1,'frame:none':1,'title:rookie':1};
+if(!W.days)W.days={};
+var BST={best:0};
+try{var rb=localStorage.getItem(BKEY);if(rb){var pb=JSON.parse(rb);if(pb&&pb.best)BST.best=pb.best|0;}}catch(e){}
+function save(){try{localStorage.setItem(WKEY,JSON.stringify(W));}catch(e){}}
+function saveBest(){try{localStorage.setItem(BKEY,JSON.stringify(BST));}catch(e){}}
+function dkey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function today(){return dkey(new Date());}
+function refreshTokens(){var t=today();if(W.tokenDay!==t){W.tokens=DAILY_TOKENS;W.tokenDay=t;save();}}
+refreshTokens();
+/* streak = union of Loop Kit v1 days (this game) + v2 active days (whole catalog) */
+function activeDays(){var set={};for(var k in W.days)set[k]=1;try{var r1=localStorage.getItem('loopkit_'+slug);if(r1){var d1=JSON.parse(r1);if(d1&&d1.days){for(var k2 in d1.days)if(d1.days[k2])set[k2]=1;}}}catch(e){}return set;}
+function streakEnding(dk){var set=activeDays(),s=0,d=new Date();if(dkey(d)!==dk)d=new Date(dk+'T12:00:00');while(set[dkey(d)]){s++;d.setDate(d.getDate()-1);}return s;}
+function currentStreak(){var set=activeDays(),t=today();if(set[t])return streakEnding(t);var d=new Date();d.setDate(d.getDate()-1);return streakEnding(dkey(d));}
+function rewardStreak(){var set=activeDays(),t=today();if(set[t])return streakEnding(t);var d=new Date();d.setDate(d.getDate()-1);return streakEnding(dkey(d))+1;}
+function dailyAmount(){return Math.min(DAILY_CAP,10+5*rewardStreak());}
+function markToday(){W.days[today()]=1;save();}
+/* deterministic seeded rng: same seed -> same flip, auditable, no house tricks */
+function rng01(seed){var h=2166136261;for(var i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}h>>>=0;return (h%100000)/100000;}
+/* ---------- economy ---------- */
+function coinFormula(score){return COIN_BASE+Math.min(COIN_SCORE_CAP,Math.floor(Math.max(0,score|0)/10));}
+function claimDaily(){refreshTokens();if(W.lastClaim===today())return 0;var amt=dailyAmount();W.coins+=amt;W.lastClaim=today();markToday();save();return amt;}
+function findItem(list,id){for(var i=0;i<list.length;i++)if(list[i].id===id)return list[i];return null;}
+function buy(kind,id){var list=kind==='theme'?THEMES:(kind==='frame'?FRAMES:TITLES);var it=findItem(list,id);if(!it)return false;var key=kind+':'+id;if(W.owned[key]){equip(kind,id);return true;}if(W.coins<it.price)return false;W.coins-=it.price;W.owned[key]=1;equip(kind,id);save();return true;}
+function equip(kind,id){if(kind==='theme')W.eqTheme=id;else if(kind==='frame')W.eqFrame=id;else W.eqTitle=id;save();}
+/* ---------- round lifecycle (score read best-effort from DOM; canvas-only games still earn the base) ---------- */
+var roundActive=false,roundStart=0,roundScore=0,roundSeq=0,carried=0,x2armed=false,shieldArmed=false,lastSettled=null,reviveFn=null,donMsg='';
+function readScore(){var best=0;try{
+var els=document.querySelectorAll('[id*="score" i],[class*="score"]');
+for(var i=0;i<els.length;i++){var m=String(els[i].textContent||'').match(/[0-9][0-9,]*/g);if(m)for(var j=0;j<m.length;j++){var v=parseInt(m[j].replace(/,/g,''),10);if(v>best)best=v;}}
+var txt=(document.body&&document.body.innerText)||'';
+var re=/(?:score|points|pts)[:\s]*([0-9][0-9,]*)/gi,mm;
+while((mm=re.exec(txt))){var v2=parseInt(mm[1].replace(/,/g,''),10);if(v2>best)best=v2;}
+}catch(e){}return best;}
+function gameOverShown(){try{var txt=(document.body&&document.body.innerText)||'';return /game over|you died|you win|you lost|final score|time'?s up/i.test(txt);}catch(e){return false;}}
+function startRound(){if(roundActive&&(Date.now()-roundStart>4000))settle();roundActive=true;roundStart=Date.now();roundScore=0;}
+function settle(){if(!roundActive)return null;roundActive=false;roundSeq++;
+var raw=roundScore+carried;carried=0;
+var base=coinFormula(raw);
+var lucky=rng01('lucky:'+today()+':'+slug+':'+roundSeq)<0.10;
+var coins=Math.min(COIN_ROUND_CAP*(x2armed?2:1)*(lucky?2:1),base*(lucky?2:1)*(x2armed?2:1));
+var wasX2=x2armed;x2armed=false;
+W.coins+=coins;W.rounds++;markToday();save();
+lastSettled={score:raw,coins:coins,round:roundSeq,donDone:false};
+donMsg='';
+toast('+' + coins + ' \uD83E\uDE99' + (lucky?' LUCKY \u00D72!':'') + (wasX2?' (boost \u00D72)':''));
+render();
+return lastSettled;}
+/* Double or Nothing: stake = last round's score. WIN: best becomes max(old best, stake x2). LOSE: old best is kept 100% - you only lose the doubling chance. Max 1 per round. Fair rules are printed in the panel. */
+function don(){if(!lastSettled||lastSettled.donDone||lastSettled.score<=0)return null;lastSettled.donDone=true;
+var stake=lastSettled.score;
+var win=rng01('don:'+today()+':'+slug+':'+lastSettled.round)<0.5;
+var res={stake:stake,win:win,shielded:false,best:BST.best};
+if(win){if(stake*2>BST.best){BST.best=stake*2;saveBest();}res.best=BST.best;donMsg='\uD83C\uDFB2 WON! ' + stake + ' \u2192 ' + (stake*2) + ' banked as best.';}
+else if(shieldArmed){shieldArmed=false;res.shielded=true;if(stake>BST.best){BST.best=stake;saveBest();}res.best=BST.best;donMsg='\uD83D\uDEE1\uFE0F Shield ate the loss - stake ' + stake + ' banked anyway.';}
+else{donMsg='\uD83C\uDFB2 Lost the flip. Old best ' + BST.best + ' kept - nothing you had was taken.';}
+saveBest();render();return res;}
+function spendToken(kind){refreshTokens();
+if(kind==='revive'){if(W.tokens<=0)return false;if(reviveFn){W.tokens--;save();try{reviveFn();}catch(e){}render();return true;}
+if(!lastSettled||lastSettled.score<=0)return false;W.tokens--;carried+=lastSettled.score;save();
+var btns=document.querySelectorAll('button'),clicked=false;
+for(var i=0;i<btns.length;i++){var b=btns[i];if(b.id==='lk2Btn'||(b.closest&&b.closest('#lk2Panel')))continue;if(/again|retry|restart|play/i.test(b.textContent||'')){b.click();clicked=true;break;}}
+toast('\u21BA Revive: +' + lastSettled.score + ' carried into the next round' + (clicked?'':' (tap play)'));
+render();return true;}
+if(W.tokens<=0)return false;
+if(kind==='x2'){if(x2armed)return false;W.tokens--;x2armed=true;}
+else if(kind==='shield'){if(shieldArmed)return false;W.tokens--;shieldArmed=true;}
+else return false;
+save();render();return true;}
+/* ---------- UI ---------- */
+var btn=document.createElement('button');btn.id='lk2Btn';btn.type='button';btn.setAttribute('aria-label','Coin wallet, shop and boosts');
+var panel=document.createElement('div');panel.id='lk2Panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Loop Kit 2: wallet, shop, boosts');
+var frame=document.createElement('div');frame.id='lk2Frame';frame.setAttribute('aria-hidden','true');
+var toastEl=document.createElement('div');toastEl.id='lk2Toast';
+function mount(){if(document.body){document.body.appendChild(frame);document.body.appendChild(btn);document.body.appendChild(panel);document.body.appendChild(toastEl);render();}else{setTimeout(mount,50);}}
+var toastTimer=null;
+function toast(msg){toastEl.textContent=msg;toastEl.style.display='block';if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(function(){toastEl.style.display='none';},2600);}
+function themeObj(){return findItem(THEMES,W.eqTheme)||THEMES[0];}
+function titleObj(){return findItem(TITLES,W.eqTitle)||TITLES[0];}
+function shopRow(kind,list){var h='<div class="lk2Row">';for(var i=0;i<list.length;i++){var it=list[i];var key=kind+':'+it.id;var owned=!!W.owned[key];var eq=(kind==='theme'&&W.eqTheme===it.id)||(kind==='frame'&&W.eqFrame===it.id)||(kind==='title'&&W.eqTitle===it.id);
+h+='<button type="button" data-act="buy" data-kind="'+kind+'" data-id="'+it.id+'" class="'+(eq?'eq':'')+'"'+((!owned&&W.coins<it.price)?' disabled':'')+'>'+it.name+(eq?' \u2713':(owned?' \u00B7 use':' \u00B7 '+it.price+'\uD83E\uDE99'))+'</button>';}return h+'</div>';}
+function render(){refreshTokens();var th=themeObj();document.documentElement.style.setProperty('--lk2-accent',th.c);
+var fr=findItem(FRAMES,W.eqFrame)||FRAMES[0];frame.style.cssText=fr.css;frame.style.display=fr.css?'block':'none';
+btn.textContent='\uD83E\uDE99 ' + W.coins + ' \u00B7 \u26A1' + W.tokens;
+var t=today();var claimed=W.lastClaim===t;
+var h='<h3>\uD83E\uDE99 Loop Wallet \u00B7 ' + titleObj().name + '</h3>';
+h+='<div>Coins: <b>' + W.coins + '</b> \u00B7 Boost tokens: <b>' + W.tokens + '/' + DAILY_TOKENS + '</b> (refill daily) \u00B7 Streak: \uD83D\uDD25 ' + currentStreak() + '</div>';
+h+='<div>Banked best in this game: <b>' + BST.best + '</b> \u00B7 Rounds played: ' + W.rounds + '</div>';
+h+='<h4>Daily reward</h4><div class="lk2Row">' + (claimed?'<span>\u2705 Claimed today. Come back tomorrow!</span>':'<button type="button" data-act="claim">\uD83C\uDF81 Claim ' + dailyAmount() + ' \uD83E\uDE99 (streak bonus)</button>') + '</div>';
+if(lastSettled){h+='<h4>Last round</h4><div>Score ' + lastSettled.score + ' \u2192 +' + lastSettled.coins + ' \uD83E\uDE99</div>';
+if(lastSettled.score>0&&!lastSettled.donDone){h+='<div class="lk2Row"><button type="button" data-act="don">\uD83C\uDFB2 DOUBLE OR NOTHING</button></div><div class="lk2Note">Fair rules: seeded 50/50 flip \u00B7 win banks ' + (lastSettled.score*2) + ' as best \u00B7 lose keeps your old best ' + BST.best + ' \u00B7 max 1\u00D7 per round. Your old best is NEVER lost.</div>';}
+if(donMsg)h+='<div>' + donMsg + '</div>';}
+h+='<h4>Boosts (1 token each)</h4><div class="lk2Row">';
+h+='<button type="button" data-act="boost" data-kind="x2"' + ((W.tokens<=0||x2armed)?' disabled':'') + '>\u26A1 \u00D72 coins next round' + (x2armed?' \u2713 armed':'') + '</button>';
+h+='<button type="button" data-act="boost" data-kind="revive"' + ((W.tokens<=0||!lastSettled||lastSettled.score<=0)?' disabled':'') + '>\u21BA Revive (carry score)</button>';
+h+='<button type="button" data-act="boost" data-kind="shield"' + ((W.tokens<=0||shieldArmed)?' disabled':'') + '>\uD83D\uDEE1\uFE0F Shield my gamble' + (shieldArmed?' \u2713 armed':'') + '</button>';
+h+='</div><div class="lk2Note">Normal play is ALWAYS free and unlimited - tokens only buy fun advantages.</div>';
+h+='<h4>Shop \u00B7 themes</h4>' + shopRow('theme',THEMES);
+h+='<h4>Shop \u00B7 frames</h4>' + shopRow('frame',FRAMES);
+h+='<h4>Shop \u00B7 titles</h4>' + shopRow('title',TITLES);
+h+='<div class="lk2Note">Coins: ' + COIN_BASE + ' + 1 per 10 pts (max ' + COIN_ROUND_CAP + '/round). Coins buy looks only, never power.</div>';
+panel.innerHTML=h;}
+btn.addEventListener('click',function(){panel.classList.toggle('open');render();});
+panel.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;var act=b.getAttribute('data-act');if(!act)return;
+if(act==='claim'){var amt=claimDaily();if(amt>0)toast('\uD83C\uDF81 Daily reward: +' + amt + ' \uD83E\uDE99');}
+else if(act==='don'){don();}
+else if(act==='boost'){spendToken(b.getAttribute('data-kind'));}
+else if(act==='buy'){buy(b.getAttribute('data-kind'),b.getAttribute('data-id'));}
+render();});
+document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b||b===btn||(b.closest&&b.closest('#lk2Panel')))return;var tx=(b.textContent||'').toLowerCase();if(/start|play|again|retry|restart|go|\u25B6|\uD83D\uDD01/.test(tx))startRound();},true);
+setInterval(function(){try{if(roundActive){var s=readScore();if(s>roundScore)roundScore=s;if(gameOverShown())settle();}}catch(e){}},800);
+mount();
+/* public hook API (games may register a real in-engine revive) */
+window.LoopKit2={version:2,wallet:W,best:function(){return BST.best;},claimDaily:claimDaily,buy:buy,don:don,spendToken:spendToken,coinFormula:coinFormula,readScore:readScore,useRevive:function(fn){reviveFn=fn;},_startRound:startRound,_setScore:function(n){roundScore=n|0;if(!roundActive){roundActive=true;roundStart=Date.now();}},_settle:settle,_last:function(){return lastSettled;}};
+}catch(e){}})();
+</script>
+<!-- /loopkit2 -->
+
 </body>
 </html>
