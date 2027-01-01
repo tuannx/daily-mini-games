@@ -626,7 +626,7 @@ function frame(now){
   if(G.mode==='reveal'){
     G.revealT+=dt;
     if(G.revealT>1.7){
-      if(G.lives<=0){G.mode='over';sfx.sad();}
+      if(G.lives<=0){G.mode='over';sfx.sad();window.dispatchEvent(new CustomEvent('lk2:score',{detail:{score:G.survived,best:Math.max(G.best,G.survived)}}));}
       else nextRound();
     }
   }
@@ -771,7 +771,7 @@ var WKEY='loopkit2_wallet',BKEY='loopkit2_best_'+slug;
 var THEMES=[{id:'ember',name:'Ember',price:0,c:'#f59e0b'},{id:'ocean',name:'Ocean',price:50,c:'#38bdf8'},{id:'sunset',name:'Sunset',price:120,c:'#fb7185'},{id:'royal',name:'Royal',price:250,c:'#a78bfa'},{id:'gold',name:'Gold',price:500,c:'#facc15'},{id:'void',name:'Void',price:900,c:'#e879f9'}];
 var FRAMES=[{id:'none',name:'No frame',price:0,css:''},{id:'ring',name:'Neon Ring',price:150,css:'box-shadow:inset 0 0 0 3px var(--lk2-accent,#f59e0b), inset 0 0 26px var(--lk2-accent,#f59e0b)'},{id:'goldtrim',name:'Gold Trim',price:400,css:'box-shadow:inset 0 0 0 4px #facc15, inset 0 0 0 7px #92600a, inset 0 0 34px rgba(250,204,21,.55)'},{id:'rainbow',name:'Rainbow Aura',price:800,css:'box-shadow:inset 0 0 0 3px #f87171, inset 0 0 0 6px #facc15, inset 0 0 0 9px #4ade80, inset 0 0 0 12px #38bdf8, inset 0 0 40px rgba(232,121,249,.6)'}];
 var TITLES=[{id:'rookie',name:'\uD83C\uDF31 Rookie',price:0},{id:'grinder',name:'\u2699\uFE0F Grinder',price:80},{id:'highroller',name:'\uD83C\uDFB2 High Roller',price:200},{id:'whale',name:'\uD83D\uDC33 Coin Whale',price:450},{id:'legend',name:'\uD83D\uDC51 Loop Legend',price:1000}];
-var DAILY_TOKENS=3,COIN_BASE=5,COIN_SCORE_CAP=95,COIN_ROUND_CAP=100,DAILY_CAP=100;
+var DAILY_TOKENS=3,COIN_BASE=3,COIN_SCORE_CAP=97,COIN_ROUND_CAP=100,DAILY_CAP=12;
 /* ---------- state ---------- */
 function defWallet(){return{coins:0,tokens:DAILY_TOKENS,tokenDay:'',owned:{'theme:ember':1,'frame:none':1,'title:rookie':1},eqTheme:'ember',eqFrame:'none',eqTitle:'rookie',lastClaim:'',days:{},rounds:0};}
 var W=defWallet();
@@ -791,18 +791,18 @@ function activeDays(){var set={};for(var k in W.days)set[k]=1;try{var r1=localSt
 function streakEnding(dk){var set=activeDays(),s=0,d=new Date();if(dkey(d)!==dk)d=new Date(dk+'T12:00:00');while(set[dkey(d)]){s++;d.setDate(d.getDate()-1);}return s;}
 function currentStreak(){var set=activeDays(),t=today();if(set[t])return streakEnding(t);var d=new Date();d.setDate(d.getDate()-1);return streakEnding(dkey(d));}
 function rewardStreak(){var set=activeDays(),t=today();if(set[t])return streakEnding(t);var d=new Date();d.setDate(d.getDate()-1);return streakEnding(dkey(d))+1;}
-function dailyAmount(){return Math.min(DAILY_CAP,10+5*rewardStreak());}
+function dailyAmount(){return Math.min(DAILY_CAP,3+rewardStreak());}
 function markToday(){W.days[today()]=1;save();}
 /* deterministic seeded rng: same seed -> same flip, auditable, no house tricks */
 function rng01(seed){var h=2166136261;for(var i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}h>>>=0;return (h%100000)/100000;}
 /* ---------- economy ---------- */
-function coinFormula(score){return COIN_BASE+Math.min(COIN_SCORE_CAP,Math.floor(Math.max(0,score|0)/10));}
+function coinFormula(score){return COIN_BASE+Math.min(COIN_SCORE_CAP,Math.floor(Math.max(0,score|0)/6));}
 function claimDaily(){refreshTokens();if(W.lastClaim===today())return 0;var amt=dailyAmount();W.coins+=amt;W.lastClaim=today();markToday();save();return amt;}
 function findItem(list,id){for(var i=0;i<list.length;i++)if(list[i].id===id)return list[i];return null;}
 function buy(kind,id){var list=kind==='theme'?THEMES:(kind==='frame'?FRAMES:TITLES);var it=findItem(list,id);if(!it)return false;var key=kind+':'+id;if(W.owned[key]){equip(kind,id);return true;}if(W.coins<it.price)return false;W.coins-=it.price;W.owned[key]=1;equip(kind,id);save();return true;}
 function equip(kind,id){if(kind==='theme')W.eqTheme=id;else if(kind==='frame')W.eqFrame=id;else W.eqTitle=id;save();}
-/* ---------- round lifecycle (score read best-effort from DOM; canvas-only games still earn the base) ---------- */
-var roundActive=false,roundStart=0,roundScore=0,roundSeq=0,carried=0,x2armed=false,shieldArmed=false,lastSettled=null,reviveFn=null,donMsg='';
+/* ---------- round lifecycle (score from the lk2:score hook when the game dispatches it - Session G; else best-effort DOM scrape) ---------- */
+var roundActive=false,roundStart=0,roundScore=0,roundSeq=0,carried=0,hookFed=false,x2armed=false,shieldArmed=false,lastSettled=null,reviveFn=null,donMsg='';
 function readScore(){var best=0;try{
 var els=document.querySelectorAll('[id*="score" i],[class*="score"]');
 for(var i=0;i<els.length;i++){var m=String(els[i].textContent||'').match(/[0-9][0-9,]*/g);if(m)for(var j=0;j<m.length;j++){var v=parseInt(m[j].replace(/,/g,''),10);if(v>best)best=v;}}
@@ -811,7 +811,7 @@ var re=/(?:score|points|pts)[:\s]*([0-9][0-9,]*)/gi,mm;
 while((mm=re.exec(txt))){var v2=parseInt(mm[1].replace(/,/g,''),10);if(v2>best)best=v2;}
 }catch(e){}return best;}
 function gameOverShown(){try{var txt=(document.body&&document.body.innerText)||'';return /game over|you died|you win|you lost|final score|time'?s up/i.test(txt);}catch(e){return false;}}
-function startRound(){if(roundActive&&(Date.now()-roundStart>4000))settle();roundActive=true;roundStart=Date.now();roundScore=0;}
+function startRound(){if(roundActive&&(Date.now()-roundStart>4000))settle();roundActive=true;roundStart=Date.now();roundScore=0;hookFed=false;}
 function settle(){if(!roundActive)return null;roundActive=false;roundSeq++;
 var raw=roundScore+carried;carried=0;
 var base=coinFormula(raw);
@@ -876,7 +876,7 @@ h+='</div><div class="lk2Note">Normal play is ALWAYS free and unlimited - tokens
 h+='<h4>Shop \u00B7 themes</h4>' + shopRow('theme',THEMES);
 h+='<h4>Shop \u00B7 frames</h4>' + shopRow('frame',FRAMES);
 h+='<h4>Shop \u00B7 titles</h4>' + shopRow('title',TITLES);
-h+='<div class="lk2Note">Coins: ' + COIN_BASE + ' + 1 per 10 pts (max ' + COIN_ROUND_CAP + '/round). Coins buy looks only, never power.</div>';
+h+='<div class="lk2Note">Coins: ' + COIN_BASE + ' + 1 per 6 pts (max ' + COIN_ROUND_CAP + '/round). Coins buy looks only, never power.</div>';
 panel.innerHTML=h;}
 btn.addEventListener('click',function(){panel.classList.toggle('open');render();});
 panel.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;var act=b.getAttribute('data-act');if(!act)return;
@@ -886,8 +886,12 @@ else if(act==='boost'){spendToken(b.getAttribute('data-kind'));}
 else if(act==='buy'){buy(b.getAttribute('data-kind'),b.getAttribute('data-id'));}
 render();});
 document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b||b===btn||(b.closest&&b.closest('#lk2Panel')))return;var tx=(b.textContent||'').toLowerCase();if(/start|play|again|retry|restart|go|\u25B6|\uD83D\uDD01/.test(tx))startRound();},true);
-setInterval(function(){try{if(roundActive){var s=readScore();if(s>roundScore)roundScore=s;if(gameOverShown())settle();}}catch(e){}},800);
+setInterval(function(){try{if(roundActive){if(!hookFed){var s=readScore();if(s>roundScore)roundScore=s;}if(gameOverShown())settle();}}catch(e){}},800);
 mount();
+/* Session G (2027-01-01, red-team fix #1): real score hook. Games that draw their score on canvas dispatch lk2:score at game over with the TRUE score; when a hook fired this round it replaces DOM scraping, and it settles the round itself so Double-or-Nothing appears with the real stake. */
+window.addEventListener('lk2:score',function(e){try{var d=(e&&e.detail)||{};var s=d.score|0;if((d.best|0)>BST.best){BST.best=d.best|0;saveBest();}
+if(s<=0)return;hookFed=true;if(!roundActive){roundActive=true;roundStart=Date.now();}if(s>roundScore)roundScore=s;
+setTimeout(function(){try{settle();}catch(err){}},40);}catch(err){}});
 /* public hook API (games may register a real in-engine revive) */
 window.LoopKit2={version:2,wallet:W,best:function(){return BST.best;},claimDaily:claimDaily,buy:buy,don:don,spendToken:spendToken,coinFormula:coinFormula,readScore:readScore,useRevive:function(fn){reviveFn=fn;},_startRound:startRound,_setScore:function(n){roundScore=n|0;if(!roundActive){roundActive=true;roundStart=Date.now();}},_settle:settle,_last:function(){return lastSettled;}};
 }catch(e){}})();
