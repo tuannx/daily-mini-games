@@ -123,6 +123,18 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
 .kv{display:flex;justify-content:space-between;gap:20px;width:100%;max-width:380px;font-size:15px;color:#cbd5e1;padding:3px 0}
 .kv b{color:#fff}
 .hidden{display:none!important}
+/* per-game-craft-1 (2027-01-01): mobile playability — measured 2027-01-01: on a 420px phone the canvas sat BELOW the fold (header+ladder+hud+runbar pushed it ~630px down) and the page scrolled during play. On small screens: compact header, hide the duplicated ladder (same ladder is drawn inside the canvas), and pull runbar+stage above the HUD chips via flex order. */
+@media (max-width:680px){
+  .wrap{display:flex;flex-direction:column;padding:10px 8px 18px}
+  header h1{font-size:26px;margin:2px 0}
+  .goalline{font-size:13px;margin:4px 0 8px}
+  .ladder{display:none}
+  .runbar{order:1}
+  .stage{order:2}
+  .hud{order:3;margin-top:10px}
+  .hud .chip{padding:6px 8px}
+  canvas{width:100%;height:auto;display:block}
+}
 </style>
 
 <style>
@@ -319,10 +331,10 @@ var now=Date.now();if(now-lastTap>4000){lastTap=now;bump();}
   // goal types: tier (forge tier idx), score, twin (forge two of tier idx), sunscore (forge SUN + score)
   const CHAPTERS = [
     { name:'First Glow',  goal:{type:'tier', tier:3},              drops:130, reward:50 },
-    { name:'Getting Big', goal:{type:'tier', tier:4},              drops:130, reward:70 },
-    { name:'Halfway Sun', goal:{type:'tier', tier:5},              drops:150, reward:100 },
+    { name:'Getting Big', goal:{type:'tier', tier:4},              drops:115, reward:70 },
+    { name:'Halfway Sun', goal:{type:'tier', tier:5},              drops:135, reward:100 },
     { name:'Score Spark', goal:{type:'score', score:1200},         drops:110, reward:80 },
-    { name:'Tight Box',   goal:{type:'tier', tier:4},              drops:120, reward:110, boxMod:-40 },
+    { name:'Tight Box',   goal:{type:'tier', tier:4},              drops:105, reward:110, boxMod:-40 },
     { name:'Fast Line',   goal:{type:'tier', tier:5},              drops:150, reward:140, graceMod:0.6 },
     { name:'Deep Field',  goal:{type:'score', score:2500},         drops:140, reward:130 },
     { name:'Twin Peaks',  goal:{type:'twin', tier:5},              drops:180, reward:180 },
@@ -468,6 +480,8 @@ var now=Date.now();if(now-lastTap>4000){lastTap=now;bump();}
   }
   function beginRun(){
     hideOverlays();
+    /* per-game-craft-1: on phones, bring the stage to the player instead of making them scroll to it */
+    try { if (window.innerWidth <= 680) { const st = document.querySelector('.stage'); if (st) st.scrollIntoView({ block:'start', behavior:'smooth' }); } } catch(e){}
     $('runbar').classList.add('on');
     running=true; paused=false; last=performance.now();
     sWin();
@@ -901,7 +915,8 @@ var now=Date.now();if(now-lastTap>4000){lastTap=now;bump();}
     const gb=$('gambitBtn');
     if (mode==='chapter'){
       $('goalText').textContent = '🎯 Ch.'+(chIdx+1)+': '+goalText(curCh);
-      $('dropStat').innerHTML = 'Drops left <b>'+Math.max(0,dropsLeft)+'</b>';
+      /* per-game-craft-1: score was only visible in the tiny in-canvas side panel (unreadable on phones) while 3 chapters have score goals — show it in the runbar */
+      $('dropStat').innerHTML = 'Score <b>'+score.toLocaleString()+'</b> · Drops left <b>'+Math.max(0,dropsLeft)+'</b>';
     } else {
       $('goalText').textContent = '🌌 Endless — how deep can you go?';
       $('dropStat').innerHTML = 'Best <b>'+S.endlessBest.toLocaleString()+'</b>';
