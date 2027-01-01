@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no",viewport-fit=cover"><meta name="theme-color" content="#070714">
 <title>FIREWORK CHAIN PANIC! — Day 84</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}body{background:#070714;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif;color:#fff;overflow:hidden}
@@ -8,11 +8,25 @@ h1{font-size:20px;margin:8px;color:#ffd700;text-shadow:0 0 12px #ff66cc}
 canvas{background:linear-gradient(#0b0b2a,#1a0b2e);border:2px solid #ff66cc;border-radius:8px;touch-action:none;max-width:96vw;cursor:crosshair}
 button{background:#ffd700;color:#111;border:0;padding:10px 22px;font-size:16px;font-weight:bold;border-radius:8px;cursor:pointer;margin:6px}
 #msg{font-size:14px;min-height:20px;color:#7df9ff}
-</style></head><body>
+</style>
+<style>
+/* uux-pro-max-polish v1 - shared UI/UX upgrade layer: tokens, safe-area, 44px targets, focus ring, press weight, reduced-motion. No gameplay changes. */
+:root{--uux-dur-fast:100ms;--uux-dur:200ms;--uux-ease:cubic-bezier(0.2,0,0,1)}
+html{-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{min-height:44px;min-width:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--uux-dur-fast) var(--uux-ease)}
+button:active{transform:scale(.96)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px rgba(0,0,0,.7)}
+canvas{touch-action:none}
+input,select,textarea{font-size:16px}
+html,body{overscroll-behavior:none}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+</head><body>
 <h1>🎆 FIREWORK CHAIN PANIC!</h1>
 <div id="hud"><span id="score">Score 0</span><span id="chain">Chain x1</span><span id="lives">❤️❤️❤️</span><span id="time">60s</span><span id="best">Best 0</span></div>
 <div id="msg">Tap one. Chain them all!</div>
-<canvas id="c" width="420" height="560"></canvas>
+<canvas id="c" width="420" height="560" aria-label="FIREWORK CHAIN PANIC! game area"></canvas>
 <button id="btn">▶ START</button>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');

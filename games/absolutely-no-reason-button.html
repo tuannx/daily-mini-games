@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no",viewport-fit=cover"><meta name="theme-color" content="#050510">
 <title>Absolutely No Reason Button — Daily Mini-Game #8</title>
 <style>
   :root{--neon:#22d3ee;--pink:#f472b6;--bg:#070714}
@@ -29,6 +29,20 @@
   footer{margin-top:14px;font-size:13px;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
   footer a{color:var(--neon);text-decoration:none}
 </style>
+
+<style>
+/* uux-pro-max-polish v1 - shared UI/UX upgrade layer: tokens, safe-area, 44px targets, focus ring, press weight, reduced-motion. No gameplay changes. */
+:root{--uux-dur-fast:100ms;--uux-dur:200ms;--uux-ease:cubic-bezier(0.2,0,0,1)}
+html{-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{min-height:44px;min-width:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--uux-dur-fast) var(--uux-ease)}
+button:active{transform:scale(.96)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px rgba(0,0,0,.7)}
+canvas{touch-action:none}
+input,select,textarea{font-size:16px}
+html,body{overscroll-behavior:none}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -44,7 +58,7 @@
     <div class="chip"><span>Best</span><b id="best">0</b></div>
   </div>
   <div class="stage">
-    <canvas id="game" width="960" height="540"></canvas>
+    <canvas id="game" width="960" height="540" aria-label="Absolutely No Reason Button — Daily Mini-Game #8 game area"></canvas>
     <div class="overlay" id="startOverlay">
       <h2>NO REASON. JUST PRESS. 🔘</h2>
       <p>Press the glowing button. Dodge nothing. Question everything.</p>

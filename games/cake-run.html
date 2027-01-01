@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",viewport-fit=cover"><meta name="theme-color" content="#0d0217">
 <title>CAKE RUN 🎂 — Don't drop it.</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -11,9 +11,23 @@
   canvas { background:#160a2e; border-radius:12px; touch-action:none; box-shadow:0 0 60px #ff5fa233; }
   #hint { position:fixed; bottom:8px; width:100%; text-align:center; color:#ffffff55; font-size:11px; pointer-events:none; }
 </style>
+
+<style>
+/* uux-pro-max-polish v1 - shared UI/UX upgrade layer: tokens, safe-area, 44px targets, focus ring, press weight, reduced-motion. No gameplay changes. */
+:root{--uux-dur-fast:100ms;--uux-dur:200ms;--uux-ease:cubic-bezier(0.2,0,0,1)}
+html{-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{min-height:44px;min-width:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--uux-dur-fast) var(--uux-ease)}
+button:active{transform:scale(.96)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px rgba(0,0,0,.7)}
+canvas{touch-action:none}
+input,select,textarea{font-size:16px}
+html,body{overscroll-behavior:none}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
-<div id="wrap"><canvas id="c" width="420" height="640"></canvas></div>
+<div id="wrap"><canvas id="c" width="420" height="640" aria-label="CAKE RUN 🎂 — Don't drop it. game area"></canvas></div>
 <div id="hint">← → lean &nbsp;•&nbsp; drag on phone &nbsp;•&nbsp; R restart</div>
 <script>
 "use strict";

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#07070f">
 <title>FIVE-SECOND APOCALYPSE — a $200M game in 5 seconds</title>
 <style>
   html,body{margin:0;padding:0;height:100%;background:#07070f;overflow:hidden;
@@ -11,9 +11,23 @@
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;}
   canvas{display:block;}
 </style>
+
+<style>
+/* uux-pro-max-polish v1 - shared UI/UX upgrade layer: tokens, safe-area, 44px targets, focus ring, press weight, reduced-motion. No gameplay changes. */
+:root{--uux-dur-fast:100ms;--uux-dur:200ms;--uux-ease:cubic-bezier(0.2,0,0,1)}
+html{-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{min-height:44px;min-width:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--uux-dur-fast) var(--uux-ease)}
+button:active{transform:scale(.96)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px rgba(0,0,0,.7)}
+canvas{touch-action:none}
+input,select,textarea{font-size:16px}
+html,body{overscroll-behavior:none}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
-<div id="wrap"><canvas id="c"></canvas></div>
+<div id="wrap"><canvas id="c" aria-label="FIVE-SECOND APOCALYPSE — a $200M game in 5 seconds game area"></canvas></div>
 <script>
 'use strict';
 // FIVE-SECOND APOCALYPSE — Day 20. A $200M AAA epic in 5-second rounds.

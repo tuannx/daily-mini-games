@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no",viewport-fit=cover"><meta name="theme-color" content="#0b0618">
 <title>BLACK FRIDAY CART!</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}body{background:#0b0618;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
@@ -7,10 +7,24 @@ h1{font-size:22px;color:#4dff88;text-shadow:0 0 12px #00c853} .hook{color:#ffe9a
 canvas{background:linear-gradient(#1a1033,#0d0620);border:2px solid #4dff88;border-radius:12px;touch-action:none;max-width:96vw}
 button{background:#4dff88;border:0;padding:10px 18px;border-radius:999px;font-weight:800;cursor:pointer;margin:6px}
 #hud{font-weight:700}.small{opacity:.8;font-size:13px}
-</style></head><body>
+</style>
+<style>
+/* uux-pro-max-polish v1 - shared UI/UX upgrade layer: tokens, safe-area, 44px targets, focus ring, press weight, reduced-motion. No gameplay changes. */
+:root{--uux-dur-fast:100ms;--uux-dur:200ms;--uux-ease:cubic-bezier(0.2,0,0,1)}
+html{-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{min-height:44px;min-width:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--uux-dur-fast) var(--uux-ease)}
+button:active{transform:scale(.96)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px rgba(0,0,0,.7)}
+canvas{touch-action:none}
+input,select,textarea{font-size:16px}
+html,body{overscroll-behavior:none}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+</head><body>
 <h1>🛒 BLACK FRIDAY CART!</h1><div class="hook">Grab deals. Dodge shoppers. Fake deals bite.</div>
 <div id="hud">Score 0 · Best 0</div>
-<canvas id="c" width="420" height="560"></canvas>
+<canvas id="c" width="420" height="560" aria-label="BLACK FRIDAY CART! game area"></canvas>
 <div><button id="start">▶ PLAY</button><button id="share">📋 COPY RESULT</button></div>
 <div class="small">Drag / ← → to switch lanes · Glowing TV = deal</div>
 <script>

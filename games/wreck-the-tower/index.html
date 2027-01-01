@@ -2,16 +2,30 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no",viewport-fit=cover"><meta name="theme-color" content="#070714">
 <title>Wreck the Tower — 3D Physics Demolition (Rust + WASM)</title>
 <style>
   html,body{margin:0;padding:0;background:#070714;height:100%;overflow:hidden}
   canvas{width:100%;height:100%;display:block;touch-action:none}
   #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#7dd3fc;font-family:system-ui,sans-serif;font-size:18px;letter-spacing:.04em;pointer-events:none}
 </style>
+
+<style>
+/* uux-pro-max-polish v1 - shared UI/UX upgrade layer: tokens, safe-area, 44px targets, focus ring, press weight, reduced-motion. No gameplay changes. */
+:root{--uux-dur-fast:100ms;--uux-dur:200ms;--uux-ease:cubic-bezier(0.2,0,0,1)}
+html{-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{min-height:44px;min-width:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--uux-dur-fast) var(--uux-ease)}
+button:active{transform:scale(.96)}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px rgba(0,0,0,.7)}
+canvas{touch-action:none}
+input,select,textarea{font-size:16px}
+html,body{overscroll-behavior:none}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
 </head>
 <body>
-<canvas id="glcanvas" tabindex="1"></canvas>
+<canvas id="glcanvas" tabindex="1" aria-label="Wreck the Tower — 3D Physics Demolition (Rust + WASM) game area"></canvas>
 <div id="loading">Loading 3D physics…</div>
 <script src="mq_js_bundle.js"></script>
 <script>
