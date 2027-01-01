@@ -58,6 +58,20 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
 #lkPanel{font-family:var(--font-ui)}
 #lkPanel h3{font-family:var(--font-display);font-weight:400;letter-spacing:.4px}
 </style>
+<style>
+/* luxe-v1 - Luxe visual language layer (Session LUXE, 2027-01-01): deep layered background, champagne-gold accents, glass panels, title sheen, eased motion. Presentation only - no gameplay/logic changes, no text-color changes (Session D contrast preserved). Spec: hidden_files/research/2027-01-01-x-repos-luxe-vet.md */
+html body{background-image:radial-gradient(120% 60% at 50% -10%,rgba(245,214,123,.10),rgba(245,214,123,0) 60%),radial-gradient(90% 55% at 85% 110%,rgba(88,28,135,.20),rgba(88,28,135,0) 65%),linear-gradient(180deg,rgba(16,12,34,.35),rgba(5,4,12,.35));background-attachment:fixed}
+canvas{box-shadow:0 0 0 1px rgba(245,214,123,.22),0 16px 44px rgba(0,0,0,.5),0 0 36px rgba(124,58,237,.14)}
+[class*="overlay"],[id*="Overlay"],[id*="overlay"]{background-color:rgba(8,8,20,.62)!important;-webkit-backdrop-filter:blur(10px) saturate(1.25);backdrop-filter:blur(10px) saturate(1.25);border:1px solid rgba(245,214,123,.28)}
+.chip,.panel{border-color:rgba(245,214,123,.24);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+button,.btn{transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .25s ease}
+button:hover,.btn:hover{box-shadow:0 0 18px rgba(245,214,123,.30)}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#fff3c4 54%,#e8c877 78%,#caa64f 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:luxeSheen 2.8s ease-in-out infinite alternate}
+}
+@keyframes luxeSheen{from{background-position:0% 0}to{background-position:100% 0}}
+@media (prefers-reduced-motion: reduce){h1{animation:none}button,.btn{transition:none}}
+</style>
 </head><body>
 <h1>🪩 COUNTDOWN LIES!</h1>
 <div id="hud"><span id="score">Score 0</span><span id="next">Tap 🎈10</span><span id="lives">❤️❤️❤️</span><span id="time">60s</span><span id="best">Best 0</span></div>

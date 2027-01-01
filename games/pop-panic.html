@@ -61,6 +61,20 @@ button{font-family:var(--font-ui);font-weight:900;letter-spacing:.3px}
 #lkPanel{font-family:var(--font-ui)}
 #lkPanel h3{font-family:var(--font-display);font-weight:400;letter-spacing:.4px}
 </style>
+<style>
+/* luxe-v1 - Luxe visual language layer (Session LUXE, 2027-01-01): deep layered background, champagne-gold accents, glass panels, title sheen, eased motion. Presentation only - no gameplay/logic changes, no text-color changes (Session D contrast preserved). Spec: hidden_files/research/2027-01-01-x-repos-luxe-vet.md */
+html body{background-image:radial-gradient(120% 60% at 50% -10%,rgba(245,214,123,.10),rgba(245,214,123,0) 60%),radial-gradient(90% 55% at 85% 110%,rgba(88,28,135,.20),rgba(88,28,135,0) 65%),linear-gradient(180deg,rgba(16,12,34,.35),rgba(5,4,12,.35));background-attachment:fixed}
+canvas{box-shadow:0 0 0 1px rgba(245,214,123,.22),0 16px 44px rgba(0,0,0,.5),0 0 36px rgba(124,58,237,.14)}
+[class*="overlay"],[id*="Overlay"],[id*="overlay"]{background-color:rgba(8,8,20,.62)!important;-webkit-backdrop-filter:blur(10px) saturate(1.25);backdrop-filter:blur(10px) saturate(1.25);border:1px solid rgba(245,214,123,.28)}
+.chip,.panel{border-color:rgba(245,214,123,.24);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+button,.btn{transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .25s ease}
+button:hover,.btn:hover{box-shadow:0 0 18px rgba(245,214,123,.30)}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#fff3c4 54%,#e8c877 78%,#caa64f 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:luxeSheen 2.8s ease-in-out infinite alternate}
+}
+@keyframes luxeSheen{from{background-position:0% 0}to{background-position:100% 0}}
+@media (prefers-reduced-motion: reduce){h1{animation:none}button,.btn{transition:none}}
+</style>
 </head>
 <body>
 <div id="wrap">
@@ -179,11 +193,13 @@ function popBall(b, idx, x, y){
     // RAINBOW jackpot ball (rare: ~1 per 26-40s): +100 pts, +25 coins, never splits.
     score += 100; if (window.LoopF) LoopF.earn(25); popup(b.x, b.y - b.r - 8, '🌈 JACKPOT! +25 🪙', '#f472b6');
     burst(b.x, b.y, '#f472b6', 26); sGold();
+    if(window.LuxeFX)LuxeFX.jackpot(b.x,b.y);
     return;
   }
   if (b.kind === 'gold'){
     score += 50; freezeT = lfOwned('freezeplus') ? 3.5 : 2; if (window.LoopF) LoopF.earn(5); popup(b.x, b.y - b.r - 8, '+50 FROZEN!', '#ffd23f'); // Deep Freeze (shop): 3.5s freeze
     burst(b.x, b.y, '#ffd23f', 22); sGold();
+    if(window.LuxeFX)LuxeFX.ring(b.x,b.y,'#f5d67b',82);
     return;
   }
   if (b.kind === 'dodger' && !b.dodgeUsed){
@@ -202,6 +218,7 @@ function popBall(b, idx, x, y){
       balls.push(nb);
     }
     popup(b.x, b.y - 70, 'IT SPLIT x4!', '#ff4757'); sSplit();
+    if(window.LuxeFX)LuxeFX.ring(b.x,b.y,'#ff5da2',92);
   } else if (b.tier < 2){
     for (let i = 0; i < 2; i++){
       const nb = mkBall(b.tier + 1, b.x + (i ? 14 : -14), b.y);
@@ -944,5 +961,67 @@ renderPanel();
 </script>
 <!-- /loopf-v1 -->
 
+<script>
+/* luxe-fx-v1 - LuxeFX engine (Session LUXE, 2027-01-01). Presentation-only overlay VFX: draws on its own canvas above the game canvas, never touches game state or score logic.
+   Techniques adapted (MIT): 00GameDevs VFX Library procedural recipes (fireworks bloom, stellar explosion, impact frame) re-implemented in Canvas2D; LittleJS particle-emitter parameters + tween easing curves. Spec: hidden_files/research/2027-01-01-x-repos-luxe-vet.md */
+(function(){
+"use strict";
+if (window.__luxeFX) return; window.__luxeFX = 1;
+var RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+var GOLD = '#f5d67b', CHAMP = '#ffe9a8', EMER = '#34d399', ROSE = '#f472b6', CYAN = '#22d3ee', RED = '#f87171';
+var cv = document.getElementById('c') || document.querySelector('canvas');
+var api = { burst: function(){}, ring: function(){}, flash: function(){}, beam: function(){}, merge: function(){}, jackpot: function(){}, celebrate: function(){}, danger: function(){} };
+window.LuxeFX = api;
+if (!cv || RM) return;
+var parent = cv.parentNode; if (!parent) return;
+if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+var ov = document.createElement('canvas'); ov.id = 'luxeFxCanvas'; ov.setAttribute('aria-hidden', 'true');
+ov.style.cssText = 'position:absolute;pointer-events:none;z-index:6;touch-action:none';
+parent.appendChild(ov);
+var ctx = ov.getContext('2d');
+function fit(){ ov.width = cv.width; ov.height = cv.height; ov.style.left = cv.offsetLeft + 'px'; ov.style.top = cv.offsetTop + 'px'; ov.style.width = cv.offsetWidth + 'px'; ov.style.height = cv.offsetHeight + 'px'; }
+fit();
+if (window.ResizeObserver) new ResizeObserver(fit).observe(cv);
+addEventListener('resize', fit);
+/* easing set (adapted from LittleJS tween curves) */
+function eoC(t){ return 1 - Math.pow(1 - t, 3); }
+function eoQ(t){ return 1 - Math.pow(1 - t, 5); }
+function eoB(t){ var c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
+var P = [], MOTES = [], MAXP = 260, last = performance.now(), moteT = 0;
+function rnd(a, b){ return a + Math.random() * (b - a); }
+function spark(x, y, col, n, pow){ for (var i = 0; i < n && P.length < MAXP; i++){ var a = Math.random() * 6.283, s = rnd(.3, 1) * pow * 2.2; P.push({ k: 's', x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - .6, l: 0, max: rnd(26, 52), col: col, r: rnd(1, 2.6) }); } }
+function orb(x, y, col, n){ for (var i = 0; i < n && P.length < MAXP; i++){ var a = Math.random() * 6.283, s = rnd(.2, 1) * 1.4; P.push({ k: 'o', x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - .3, l: 0, max: rnd(30, 60), col: col, r: rnd(6, 14) }); } }
+api.burst = function(x, y, col, n, pow){ spark(x, y, col || GOLD, n || 12, pow || 3); orb(x, y, col || GOLD, 3); };
+api.ring = function(x, y, col, maxR){ P.push({ k: 'r', x: x, y: y, l: 0, max: 27, col: col || GOLD, r: maxR || 70 }); };
+api.flash = function(x, y, col){ P.push({ k: 'f', x: x, y: y, l: 0, max: 8, col: col || CHAMP, r: 46 }); };
+api.beam = function(x){ P.push({ k: 'b', x: x, l: 0, max: 30, col: GOLD }); };
+api.merge = function(x, y, col, tier, gold){ spark(x, y, col, 8 + tier * 3, 2.4 + tier * .35); orb(x, y, col, 2); if (tier >= 3) api.ring(x, y, col, 34 + tier * 9); if (tier >= 5) api.flash(x, y, col); if (gold){ spark(x, y, GOLD, 18, 4); api.ring(x, y, GOLD, 74); api.flash(x, y, GOLD); } };
+api.jackpot = function(x, y){ var cols = [ROSE, GOLD, CYAN, EMER]; for (var i = 0; i < 4; i++) spark(x, y, cols[i], 10, 4.2); orb(x, y, GOLD, 4); api.ring(x, y, CHAMP, 88); api.flash(x, y, CHAMP); };
+api.celebrate = function(x, y){ for (var i = 0; i < 90 && P.length < MAXP; i++){ P.push({ k: 'c', x: x + rnd(-30, 30), y: y + rnd(-16, 16), vx: rnd(-3.4, 3.4), vy: rnd(-7.5, -2), l: 0, max: rnd(50, 95), col: [GOLD, CHAMP, EMER, '#ffffff'][i % 4], r: rnd(2.4, 4.6), rot: rnd(0, 6.28), vr: rnd(-.25, .25) }); } spark(x, y, GOLD, 24, 4.5); api.ring(x, y, GOLD, 120); api.ring(x, y, EMER, 84); api.flash(x, y, CHAMP); };
+api.danger = function(x, y){ api.ring(x, y, RED, 78); api.flash(x, y, RED); };
+function step(now){
+  requestAnimationFrame(step);
+  var f = Math.min(3, (now - last) / 16.7); last = now;
+  if (document.hidden) return;
+  ctx.clearRect(0, 0, ov.width, ov.height);
+  moteT += f;
+  if (moteT > 55 && MOTES.length < 14){ moteT = 0; MOTES.push({ x: rnd(0, ov.width), y: ov.height + 6, r: rnd(.8, 2), vy: rnd(.12, .34), ph: rnd(0, 6.28), a: rnd(.05, .12) }); }
+  for (var i = MOTES.length - 1; i >= 0; i--){ var m = MOTES[i]; m.y -= m.vy * f; m.ph += .012 * f; m.x += Math.sin(m.ph) * .25 * f; if (m.y < -8){ MOTES.splice(i, 1); continue; } ctx.globalAlpha = m.a; ctx.fillStyle = CHAMP; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.283); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (var j = P.length - 1; j >= 0; j--){
+    var p = P[j]; p.l += f; var t = p.l / p.max;
+    if (t >= 1){ P.splice(j, 1); continue; }
+    if (p.k === 's'){ p.x += p.vx * f; p.y += p.vy * f; p.vy += .07 * f; p.vx *= .985; ctx.globalAlpha = 1 - t; ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 - t * .6), 0, 6.283); ctx.fill(); }
+    else if (p.k === 'o'){ p.x += p.vx * f; p.y += p.vy * f; var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r); g.addColorStop(0, p.col); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = .34 * (1 - t); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill(); }
+    else if (p.k === 'r'){ var rr = p.r * eoC(t); ctx.globalAlpha = .85 * (1 - t); ctx.strokeStyle = p.col; ctx.lineWidth = 2.4 * (1 - t) + .6; ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, 6.283); ctx.stroke(); }
+    else if (p.k === 'f'){ var fr = p.r * (0.5 + eoQ(t)); var fg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, fr); fg.addColorStop(0, '#ffffff'); fg.addColorStop(.35, p.col); fg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = .8 * (1 - t); ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(p.x, p.y, fr, 0, 6.283); ctx.fill(); }
+    else if (p.k === 'b'){ var bg = ctx.createLinearGradient(p.x - 26, 0, p.x + 26, 0); bg.addColorStop(0, 'rgba(245,214,123,0)'); bg.addColorStop(.5, 'rgba(255,233,168,.5)'); bg.addColorStop(1, 'rgba(245,214,123,0)'); ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, t)); ctx.fillStyle = bg; ctx.fillRect(p.x - 26, 0, 52, ov.height); }
+    else if (p.k === 'c'){ p.x += p.vx * f; p.y += p.vy * f; p.vy += .16 * f; p.vx *= .99; p.rot += p.vr * f; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = 1 - t * t; ctx.fillStyle = p.col; ctx.fillRect(-p.r, -p.r * .62, p.r * 2, p.r * 1.24); ctx.restore(); }
+  }
+  ctx.globalAlpha = 1;
+}
+requestAnimationFrame(step);
+})();
+</script>
 </body>
 </html>
