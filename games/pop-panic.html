@@ -130,6 +130,7 @@ let timeLeft = 60, elapsed = 0, freezeT = 0, swarmWarned = false;
 let balls = [], parts = [], popups = [], rings = [];
 let spawnT = 0, goldT = 9, dodgeT = 0, megaDropped = false;
 let bombs = 1, bombsEarned = 1, overTitle = '', overRoast = '', copyMsg = 0;
+let wavesCleared = 0, waveBreak = 0; // per-game-craft-1: full-swarm clears (finite sub-goal inside the 60s); waveBreak = breather timer after a clear (also the once-per-clear guard)
 let rainbowJust = false, cross = {x: 240, y: 380, show: false};
 
 // ===== loopf-v1 hooks (Session F): money loop, jackpot, milestones, shop effects, end-screen bet =====
@@ -149,9 +150,10 @@ const TIERS = [
   {r: 19, col: '#ff9f2e', dark: '#c25e00', pts: 20}
 ];
 function rankFor(s){
-  if (s >= 500) return 'BALL BOSS';
-  if (s >= 300) return 'SWARM WHISPERER';
-  if (s >= 150) return 'SPLIT SURVIVOR';
+  /* per-game-craft-1 (2027-01-01): ranks recalibrated to measured play — a random tapper scored 1,143 and an accurate tapper 3,133, while the old top rank (BALL BOSS) sat at 500, reached by nearly everyone. */
+  if (s >= 2600) return 'BALL BOSS';
+  if (s >= 1700) return 'SWARM WHISPERER';
+  if (s >= 900) return 'SPLIT SURVIVOR';
   return 'POP ROOKIE';
 }
 function popup(x, y, txt, col){ popups.push({x, y, txt, col: col || '#fff', t: 1.1}); }
@@ -167,7 +169,7 @@ function mkBall(tier, x, y, kind){
     r: t.r, squash: 0, dodgeUsed: false, wob: Math.random() * 6.28};
 }
 function reset(){
-  score = 0; combo = 0; bestCombo = 0; comboT = 0; pops = 0;
+  score = 0; combo = 0; bestCombo = 0; comboT = 0; pops = 0; wavesCleared = 0; waveBreak = 0;
   timeLeft = lfOwned('moretime') ? 75 : 60; elapsed = 0; freezeT = 0; swarmWarned = false; // +15 Seconds (shop)
   balls = []; parts = []; popups = []; rings = [];
   spawnT = 8; goldT = 9; dodgeT = 0; megaDropped = false;
@@ -182,7 +184,7 @@ function endGame(title){
   overRoast = ROASTS[Math.floor(Math.random()*ROASTS.length)];
   if (score > high){ high = score; localStorage.setItem(HS_KEY, String(high)); }
 window.dispatchEvent(new CustomEvent('lk2:score',{detail:{score:score,best:high}}));
-  if (score >= 250 && !rainbow){ rainbow = true; rainbowJust = true; localStorage.setItem(RAINBOW_KEY, '1'); }
+  if (score >= 1200 && !rainbow){ rainbow = true; rainbowJust = true; localStorage.setItem(RAINBOW_KEY, '1'); } // per-game-craft-1: was 250 — below even a random tapper's 1,143; 1,200 makes the unlock an achievement again (existing unlocks are kept)
   sOver();
 }
 function popBall(b, idx, x, y){
@@ -352,6 +354,20 @@ function update(dt){
   }
   if (balls.length >= 25 && !swarmWarned){ swarmWarned = true; popup(240, 300, 'SWARM SOON!', '#ff4757'); sWarn(); }
   if (balls.length >= 30){ endGame('SWARMED!'); return; }
+  /* per-game-craft-1: a full clear used to trigger NOTHING (an accurate bot reached 0 balls and the game just kept spawning silently). Clearing the whole swarm is now a banked sub-goal: +150 pts, +10 coins, a breather, then the next wave. waveBreak guards once-per-clear (first craft build paid the bonus every frame during the breather — bot score 193,039 in one run; caught by the same bot, fixed here). */
+  if (waveBreak > 0){
+    waveBreak -= dt;
+    if (waveBreak <= 0){
+      /* next wave escalates: 1 + clears big balls (cap 4) — otherwise a fast player farms the +150 clear bonus against a single-ball wave (aim bot cycled ~15 clears in one run) */
+      const nWave = 1 + Math.min(wavesCleared, 3);
+      for (let i = 0; i < nWave; i++) balls.push(mkBall(0, 60 + Math.random() * 360, 140 + i * 60));
+    }
+  } else if (balls.length === 0 && elapsed > 2){
+    wavesCleared++; score += 150;
+    if (window.LoopF) LoopF.earn(10);
+    popup(240, 300, '🧹 SWARM CLEARED! +150', '#7CFC98'); sGold();
+    waveBreak = 3.5;
+  }
   // physics
   balls.forEach(b => {
     if (freezeT > 0) return;
@@ -518,7 +534,7 @@ function draw(){
     ctx.fillStyle = '#7CFC98'; ctx.font = '900 20px Nunito,Arial,sans-serif';
     ctx.fillText(rankFor(score), 240, 360);
     ctx.fillStyle = '#aaa'; ctx.font = '700 15px Nunito,Arial,sans-serif';
-    ctx.fillText('Pops: ' + pops + '   Best combo x' + bestCombo, 240, 390);
+    ctx.fillText('Pops: ' + pops + ' · Combo x' + bestCombo + ' · Clears: ' + wavesCleared, 240, 390);
     if (rainbowJust){ ctx.fillStyle = '#ff5da2'; ctx.font = '900 20px Nunito,Arial,sans-serif'; ctx.fillText('UNLOCKED: RAINBOW POP!', 240, 430); }
     ctx.fillStyle = '#35e0ff';
     ctx.fillRect(140, 520, 200, 55);
