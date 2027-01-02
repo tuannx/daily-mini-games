@@ -85,7 +85,11 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
 // TWIST LADDER: 12s GHOST WIND (coins drift sideways) -> 20s PUSHER NAPS
 // (stops 4s, then SLAMS fast) -> 30s GREEDY HAND (steals 3 coins) ->
 // 40s GOLDEN RAIN (3 golden coins) -> 50s MACHINE REVERSES (suction pulls
-// coins back). Reach $200 rent in 60s or the landlord evicts you.
+// coins back). Reach $700 rent in 60s or the landlord evicts you.
+// (Quota was $200 in the original — never calibrated, because the shelf-edge bug
+// meant no coin could score at all; $700 is calibrated from craft-2 bot runs:
+// after the combo/gold/drop-rate rebalance, max-rate bots reach $700 in 36-47s
+// and the best losing run hit $578 — wins land in the final third of the round.)
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 const W = 480, H = 720;
@@ -127,8 +131,11 @@ function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w
 function circle(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill(); }
 
 // ---------- state ----------
-const SHELF_Y = 520, SHELF_L = 20, SHELF_R = 460;
-const QUOTA = 200, ROUND = 60;
+// per-game craft 2 fix: SHELF_R was 460 while the right wall clamps coin centers to
+// W-16-r (451 for r=13) and falling required center > SHELF_R + r (473) — no coin could
+// EVER fall (bot proof: 693 drops, 0 scored). Shelf edge is now 446, inside wall reach.
+const SHELF_Y = 520, SHELF_L = 20, SHELF_R = 446;
+const QUOTA = 700, ROUND = 60;
 let state = 'menu'; // menu | play | over | win
 let t = 0, timeLeft = ROUND, score = 0, combo = 0, comboT = 0, bestCombo = 0;
 let coins = [], parts = [], popups = [], confetti = [];
@@ -142,6 +149,7 @@ let twistMsg = '', twistMsgT = 0, twistsDone = {};
 let high = +(localStorage.getItem('hcp_high')||0);
 let unlock = localStorage.getItem('hcp_unlock')||'';
 let copied = false, copyT = 0, failLine = '', menuT = 0, pauseT = 0;
+let milestoneHit = {}; // per-game craft 2: goal-gradient markers at 25% / 50% / 75% of the rent quota
 let keys = {};
 
 const FAILS = [
@@ -152,13 +160,13 @@ const FAILS = [
   "The pusher unionized. You lost.",
   "Rent's due. The claw is sorry.",
   "The hand took the last coin. And your dignity.",
-  "You owe $200. The ghost owes nothing.",
+  "You owe $700. The ghost owes nothing.",
 ];
 function rankFor(s){
-  if(s>=400) return "LANDLORD'S NIGHTMARE";
-  if(s>=300) return "PUSHER WHISPERER";
+  if(s>=1000) return "LANDLORD'S NIGHTMARE";
+  if(s>=850) return "PUSHER WHISPERER";
   if(s>=QUOTA) return "RENT DODGER";
-  if(s>=100) return "COIN GOBLIN";
+  if(s>=300) return "COIN GOBLIN";
   return "BROKE";
 }
 function popup(x,y,txt,col,size){ popups.push({x,y,txt,life:1.2,col:col||'#fff',size:size||26}); }
@@ -172,6 +180,13 @@ function addScore(n, x, y, label){
   score += n;
   if(score < 0) score = 0;
   if(label) popup(x, y, label, n>=0 ? '#ffd60a' : '#ff2d55', n>=100 ? 30 : 24);
+  // goal-gradient: celebrate distance-to-goal shrinking (axis 4) — fires once per run per tier
+  if(n > 0){
+    const m1 = QUOTA*0.25, m2 = QUOTA*0.5, m3 = QUOTA*0.75;
+    if(score >= m1 && !milestoneHit[1]){ milestoneHit[1] = true; popup(W/2, 236, "$" + (QUOTA - m1) + " TO GO!", '#7bff5e', 26); }
+    if(score >= m2 && !milestoneHit[2]){ milestoneHit[2] = true; popup(W/2, 262, "HALFWAY THERE!", '#7bff5e', 28); }
+    if(score >= m3 && !milestoneHit[3]){ milestoneHit[3] = true; popup(W/2, 288, "$" + (QUOTA - m3) + " TO GO!", '#7bff5e', 30); }
+  }
   if(score >= QUOTA && state==='play'){ winGame(); }
 }
 
@@ -185,11 +200,11 @@ function spawnCoin(kind, x, y){
 function dropCoin(){
   if(state!=='play' || dropCd>0) return;
   if(coins.length >= 80){ popup(dropperX, 210, "TOO MANY!", '#ff2d55', 24); return; }
-  dropCd = 0.45; dropperSquash = 1;
+  dropCd = 0.85; dropperSquash = 1;
   let kind = 'coin';
   const roll = Math.random();
-  if(t > 10 && roll < 0.12) kind = 'bomb';
-  else if(roll < 0.15) kind = 'gold';
+  if(roll < 0.06) kind = 'gold';
+  else if(t > 10 && roll < 0.16) kind = 'bomb';
   spawnCoin(kind);
   dropSnd();
 }
@@ -198,7 +213,7 @@ function scoreCoin(c){
   combo++; comboT = 1.5; if(combo>bestCombo) bestCombo = combo;
   if(c.kind==='gold'){ addScore(100, c.x, 600, "GOLD! +$100"); goldenSnd(); burst(c.x, 620, '#ffd60a', 20, 220); }
   else if(c.kind==='bomb'){ addScore(-50, c.x, 600, "BOOM! -$50"); boomSnd(); shake = 10; burst(c.x, 620, '#ff2d55', 22, 240); }
-  else { const v = 10 + combo*2; addScore(v, c.x, 600, "+$"+v); coinSnd(); burst(c.x, 620, '#ffd60a', 8, 120); }
+  else { const v = 10 + Math.min(combo,5)*2; addScore(v, c.x, 600, "+$"+v); coinSnd(); burst(c.x, 620, '#ffd60a', 8, 120); }
   if(combo>=3) popup(c.x, 560, "COMBO x"+combo+"!", '#7bff5e', 24);
 }
 
@@ -211,7 +226,7 @@ function fireTwist(name){
     const onShelf = coins.filter(c=>!c.falling && !c.dead);
     const steal = [];
     for(let i=0;i<3 && onShelf.length;i++){ steal.push(onShelf.splice(Math.floor(Math.random()*onShelf.length),1)[0]); }
-    hand = { x: 520, y: 300, phase: 0, steal };
+    hand = { x: 520, y: 300, phase: 0, steal, said: false };
     steal.forEach(c=>{ c.dead = true; });
   }
   if(name==='rain'){ twistMsg = "GOLDEN RAIN!"; goldenRainT = 3; rainTimer = 0; goldenSnd(); }
@@ -276,7 +291,7 @@ function update(dt){
   if(hand){
     hand.phase += dt;
     if(hand.phase < 0.7){ hand.x -= 260*dt; }
-    else if(hand.phase < 1.6){ hand.x += 40*dt; popup(hand.x-40, hand.y-30, "MINE!", '#ff9f1c', 26); }
+    else if(hand.phase < 1.6){ hand.x += 40*dt; if(!hand.said){ hand.said = true; popup(hand.x-40, hand.y-30, "MINE!", '#ff9f1c', 26); } }
     else { hand.x += 420*dt; if(hand.x > 560) hand = null; }
   }
 
@@ -306,7 +321,7 @@ function update(dt){
         c.y = SHELF_Y - c.r; c.vy = c.vy < -140 ? -c.vy*0.25 : 0;
         if(Math.abs(c.vy) > 60) clinkSnd();
       }
-      if(c.x - c.r > SHELF_R){ c.falling = true; c.vy = Math.max(c.vy, 30); }
+      if(c.x > SHELF_R){ c.falling = true; c.vy = Math.max(c.vy, 30); }
       // teeter near-miss
       if(!c.teeter && c.x > SHELF_R-22 && c.x <= SHELF_R){
         c.teeter = true; popup(c.x, SHELF_Y-50, "SO CLOSE!", '#7bff5e', 24);
@@ -327,7 +342,7 @@ function update(dt){
           a.x -= nx*overlap; a.y -= ny*overlap; b.x += nx*overlap; b.y += ny*overlap;
           const rvx = b.vx-a.vx, rvy = b.vy-a.vy, vn = rvx*nx+rvy*ny;
           if(vn < 0){
-            const imp = -vn*0.6;
+            const imp = -vn*0.45;
             a.vx -= nx*imp; a.vy -= ny*imp; b.vx += nx*imp; b.vy += ny*imp;
           }
         }
@@ -353,14 +368,13 @@ function endGame(){
   failLine = FAILS[Math.floor(Math.random()*FAILS.length)];
   if(score > high){ high = score; localStorage.setItem('hcp_high', String(high)); }
 window.dispatchEvent(new CustomEvent('lk2:score',{detail:{score:score,best:high}}));
-  if(score >= 300 && !unlock){ unlock = 'golden-claw'; localStorage.setItem('hcp_unlock', unlock); }
   boomSnd();
 }
 function winGame(){
   state = 'win';
   if(score > high){ high = score; localStorage.setItem('hcp_high', String(high)); }
 window.dispatchEvent(new CustomEvent('lk2:score',{detail:{score:score,best:high}}));
-  if(score >= 300 && !unlock){ unlock = 'golden-claw'; localStorage.setItem('hcp_unlock', unlock); }
+  if(!unlock){ unlock = 'golden-claw'; localStorage.setItem('hcp_unlock', unlock); }
   winSnd();
   for(let i=0;i<90;i++) confetti.push({x:rand(0,W), y:rand(-80,-10), vx:rand(-40,40), vy:rand(60,160),
     rot:rand(0,TAU), spin:rand(-4,4), col:['#ffd60a','#ff2d55','#7bff5e','#7b2ff7','#ff9f1c'][i%5], w:rand(6,10), h:rand(8,14)});
@@ -372,9 +386,11 @@ function resetGame(){
   pusherNap = 0; pusherSlam = 0; pusherReverse = 0;
   windT = 0; ghostOn = false; hand = null;
   goldenRainT = 0; goldenDropped = 0; rainTimer = 0;
-  shake = 0; twistMsg = ''; twistMsgT = 0; twistsDone = {}; copied = false; failLine = '';
+  shake = 0; twistMsg = ''; twistMsgT = 0; twistsDone = {}; copied = false; failLine = ''; milestoneHit = {};
   // starter pile so the pusher has something to shove immediately
-  for(let i=0;i<6;i++) spawnCoin('coin', rand(180, 400), SHELF_Y - 13 - Math.floor(i/3)*26);
+  // (fixed spread, no overlaps: random spawns overlapped and collision resolution
+  // ejected coins off the edge for free points — idle bot scored $24-36 doing nothing)
+  for(let i=0;i<6;i++) spawnCoin('coin', 185 + (i%3)*95 + Math.floor(i/3)*20, SHELF_Y - 13 - Math.floor(i/3)*26);
   state = 'play';
 }
 
