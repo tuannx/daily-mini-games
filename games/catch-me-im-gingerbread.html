@@ -319,7 +319,7 @@ $('share').addEventListener('click',()=>{
   if(navigator.clipboard)navigator.clipboard.writeText(txt);
   $('share').textContent='✅ COPIED!';
 });
-upd();
+reset(); state='menu'; upd();
 requestAnimationFrame(loop);
 </script>
 <!-- analytics-v1 (Session A, 2027-01-01): GoatCounter global pageviews (placeholder site code - starts recording once Tony creates the GoatCounter account) + local per-device play counter. Meta-layer only, no gameplay changes. -->

@@ -302,7 +302,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
         burst(it.x, it.y, '#fff7cc', 6);
         syncHud(); return false;
       }
-      if (it.y > H - 100) { // hit the pan
+      if (it.y > bowl.y + 26) { // hit the pan (below the bowl catch band, so the bowl gets its chance first) [Session H fix]
         if (it.type === 'pop' || it.type === 'gold') {
           popup(it.x, H - 130, 'SO CLOSE!', '#94a3b8'); combo = 1;
           // CRAFT-2: misses used to cost nothing, so standing still was unloseable-by-omission
