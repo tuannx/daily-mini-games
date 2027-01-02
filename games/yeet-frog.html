@@ -156,12 +156,18 @@ const FAILS = [
   "So close. The fly saw everything.",
   "Frog: 0. Physics: 1.",
 ];
+// craft-2 recalibration: the old ladder (500/1200/2000/3000) was set blind —
+// 20 skilled-bot runs on the original physics scored median ~380, best 714,
+// so even rank 1 was a rare event and 1200+ never happened once. New ladder
+// is set from the measured distribution (see per-game card yeet-frog.md).
+const RANKS = [ [2000, "FROG GOD"], [1300, "YEET MASTER"], [700, "TONGUE SNIPER"], [300, "POND HOPPER"] ];
 function rankFor(s){
-  if(s>=3000) return "FROG GOD";
-  if(s>=2000) return "YEET MASTER";
-  if(s>=1200) return "TONGUE SNIPER";
-  if(s>=500) return "POND HOPPER";
+  for(const r of RANKS) if(s >= r[0]) return r[1];
   return "TADPOLE";
+}
+function nextRank(s){
+  for(let i = RANKS.length - 1; i >= 0; i--) if(s < RANKS[i][0]) return { name: RANKS[i][1], need: RANKS[i][0] - s };
+  return null;
 }
 function popup(x,y,txt,col,size){ popupsTxt.push({x,y,txt,life:1.1,col:col||'#fff',size:size||24}); }
 function burst(x,y,col,n,spd){
@@ -193,7 +199,7 @@ function ensurePads(){
       flies.push({ x: clamp(p.x + rand(-70,70), 24, W-24), y: nextPadY + rand(28, 64),
         bob: rand(0,TAU), dead: false });
     }
-    if(Math.random() < 0.30){
+    if(Math.random() < 0.22){ // craft-2: was 0.30 — 20/20 skilled-bot deaths were stings; pads are where the frog must hang
       wasps.push({ x: clamp(p.x + rand(-90,90), 30, W-30), y: nextPadY - rand(6, 40),
         ph: rand(0,TAU), baseX: 0, dead: false });
       wasps[wasps.length-1].baseX = wasps[wasps.length-1].x;
@@ -355,13 +361,17 @@ function update(dt){
     // pendulum: theta'' = -(g/L) sin(theta)
     const acc = -(grav / frog.rope) * Math.sin(frog.theta);
     frog.angVel += acc * dt;
-    frog.angVel *= Math.pow(0.45, dt); // light damping
+    frog.angVel *= Math.pow(0.80, dt); // damping — craft-2: was pow(0.45, dt),
+    // which ate ~55% of swing energy per second; an exact-equation sim of
+    // this pendulum showed even a PERFECT release after 10s of pumping peaked
+    // 11px BELOW the anchor pad, so the fling could never climb (only the
+    // winch ratchet could). 0.80 keeps ~80%/s: a ~2s pump now clears the anchor.
     // holding WINCHES the tongue in (you reel up toward the pad) and pumps
     // the swing (energy grows); arrows steer the pump
     if(holding){
       // winch only when hanging slow — a hard swing keeps its energy
       if(Math.abs(frog.angVel) < 1.3) frog.rope = Math.max(46, frog.rope - 115 * dt);
-      frog.angVel += frog.angVel * 0.8 * dt + (frog.angVel >= 0 ? 0.5 : -0.5) * dt;
+      frog.angVel += frog.angVel * 1.6 * dt + (frog.angVel >= 0 ? 0.9 : -0.9) * dt;
     }
     let pump = 0;
     if(keys['arrowleft'] || keys['a']) pump = -1;
@@ -450,7 +460,7 @@ function update(dt){
 
   // wasps (angry hazard)
   waspT -= dt;
-  if(waspT<=0){ spawnWaspFree(); waspT = t>=44 ? rand(1.6, 2.6) : rand(3.2, 5); }
+  if(waspT<=0){ spawnWaspFree(); waspT = t>=44 ? rand(1.6, 2.6) : rand(3.8, 5.6); } // craft-2: pre-storm rain slowed (was 3.2-5s); storm rate unchanged
   for(const wsp of wasps){
     wsp.ph += dt*5;
     wsp.x = wsp.baseX + Math.sin(wsp.ph*0.7)*26;
@@ -476,7 +486,9 @@ function update(dt){
   if(bubbleT<=0){ spawnBubble(); bubbleT = rand(3.5, 6); }
   for(const b of bubbles){
     b.wob += dt*3; b.y += b.vy*dt;
-    if(!b.dead && dist2(frog.x, frog.y, b.x, b.y) < (b.r+24)*(b.r+24)){
+    if(!b.dead && !frog.resting && dist2(frog.x, frog.y, b.x, b.y) < (b.r+24)*(b.r+24)){
+      // craft-2: resting frog no longer pops bubbles — an idle bot farmed
+      // 104 pts (5 bubbles x 20) without a single latch (measured, round B)
       b.dead = true;
       if(!frog.pad){ frog.vy = Math.min(frog.vy, -640); }
       addScore(20, b.x, b.y - 24, "POP! +20", '#7dd3fc');
@@ -511,7 +523,7 @@ function endGame(why){
   } else { hurtSnd(); }
   if(score > high){ high = score; localStorage.setItem('yeetfrog_high', String(high)); }
 window.dispatchEvent(new CustomEvent('lk2:score',{detail:{score:score,best:high}}));
-  if(score >= 2000 && !unlock){ unlock = 'crown'; localStorage.setItem('yeetfrog_unlock', unlock); }
+  if(score >= 1300 && !unlock){ unlock = 'crown'; localStorage.setItem('yeetfrog_unlock', unlock); } // craft-2: 2000 -> YEET MASTER tier (1300), was unreachable in 20/20 measured runs
   if(why==='splash') shake = 8;
 }
 function resetGame(){
@@ -759,13 +771,18 @@ function drawHUD(){
   ctx.font = '900 12px Nunito,Arial,sans-serif'; ctx.fillStyle = '#a5f3fc';
   ctx.fillText(rankFor(score), W-16, 54);
   if(combo>=2){ ctx.fillStyle = '#ffd60a'; ctx.font = '900 17px Nunito,Arial,sans-serif'; ctx.fillText('COMBO x'+combo, W-16, 76); }
+  // craft-2: distance-to-goal — the rank ladder existed but the player never
+  // saw how far the next rank was (20-axis #4 goal-gradient was unmeasurable)
+  const nr = nextRank(score);
+  if(nr){ ctx.fillStyle = '#ffd60a'; ctx.font = '900 12px Nunito,Arial,sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('NEXT: ' + nr.name + ' - ' + nr.need + ' PTS', W-16, 100); }
   ctx.fillStyle = '#a5f3fc'; ctx.font = '900 12px Nunito,Arial,sans-serif'; ctx.textAlign='left';
   ctx.fillText('BEST ' + high, 16, 82);
   if(wind !== 0){ ctx.fillStyle = '#ff9f1c'; ctx.font = '900 16px Nunito,Arial,sans-serif'; ctx.fillText(wind>0 ? 'WIND →→' : '←← WIND', 16, 104); }
   if(gravMode !== 1){ ctx.fillStyle = gravMode<1 ? '#7dd3fc' : '#f472b6'; ctx.font = '900 13px Nunito,Arial,sans-serif'; ctx.fillText(gravMode<1 ? 'LIGHT GRAVITY' : 'HEAVY GRAVITY', 16, 124); }
   // pause hint
   ctx.fillStyle = '#ffffff88'; ctx.font = '900 15px Nunito,Arial,sans-serif'; ctx.textAlign='right';
-  ctx.fillText('II', W-16, 100);
+  ctx.fillText('II', W-16, 124);
   ctx.restore();
 }
 function drawPopupsTxt(){
@@ -885,7 +902,11 @@ function draw(){
     ctx.fillText(score + '  •  ' + rankFor(score), W/2, 312);
     ctx.fillStyle = '#fff'; ctx.font = '900 16px Nunito,Arial,sans-serif';
     ctx.fillText(Math.floor(maxHeight) + 'm   •   FLIES ' + fliesEaten + '   •   BEST ' + high, W/2, 350);
-    if(unlock==='crown'){ ctx.fillStyle = '#ffd60a'; ctx.fillText('👑 CROWN UNLOCKED!', W/2, 382); }
+    let oy = 380;
+    const nrOver = nextRank(score);
+    if(nrOver){ ctx.fillStyle = '#a5f3fc'; ctx.font = '900 15px Nunito,Arial,sans-serif';
+      ctx.fillText(nrOver.need + ' PTS SHORT OF ' + nrOver.name, W/2, oy); oy += 24; }
+    if(unlock==='crown'){ ctx.fillStyle = '#ffd60a'; ctx.font = '900 16px Nunito,Arial,sans-serif'; ctx.fillText('👑 CROWN UNLOCKED!', W/2, oy); }
     ctx.fillStyle = copied ? '#7bff5e' : '#00d4ff';
     roundRect(W/2-120, 420, 240, 48, 12); ctx.fill();
     ctx.fillStyle = '#08202c'; ctx.font = '900 19px Nunito,Arial,sans-serif';
