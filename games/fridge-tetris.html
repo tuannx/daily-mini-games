@@ -100,11 +100,12 @@ let score=0,combo=0,bestCombo=0,lives=3,time=0,spawnT=0,shake=0;
 let wobble=0; // 0..100, stack topples at 100
 let quakeT=0,nextQuake=10,invertT=0,flickerT=0,slipT=0;
 let items=[],parts=[],pops=[],stack=[];
+let shelves=0,fridges=0,totalShelves=0; // craft-2: finite goal ladder - pack 3 shelves = 1 FULL FRIDGE
 let tray={x:W/2,w:86,vx:0,squash:0};
 let keys={},pointerX=null;
 let best=+(localStorage.getItem('fridgeTetrisBest')||0);
 $('best').textContent=best;
-const RANKS=[[0,'Fridge Rookie'],[150,'Leftover Lifter'],[350,'Tupperware Titan'],[600,'Gravy Guardian'],[900,'FRIDGE TETRIS GOD']];
+const RANKS=[[0,'Fridge Rookie'],[300,'Leftover Lifter'],[1500,'Tupperware Titan'],[4000,'Gravy Guardian'],[9000,'FRIDGE TETRIS GOD']]; // craft-2: recalibrated to bot-measured play 2027-01-01 (dumb bot p90=330, good bot p25=1660 / median=4060 / p90=9335; old GOD=900 fell in the first ~15s of any decent run)
 function rankFor(s){let r=RANKS[0][1];for(const[th,n]of RANKS)if(s>=th)r=n;return r;}
 const FAILS=["The fridge won. Again.","Gravy. Everywhere. EVERYWHERE.","The jelly saw everything.","Spoiled milk sends its regards.","Your stack filed for divorce.","Thanksgiving: 1 — You: 0."];
 let failLine=FAILS[0];
@@ -139,7 +140,7 @@ cv.addEventListener('touchmove',e=>{e.preventDefault();},{passive:false});
 function start(){
   score=0;combo=0;bestCombo=0;lives=3;time=0;spawnT=0;shake=0;wobble=0;
   quakeT=0;nextQuake=10;invertT=0;flickerT=0;slipT=0;
-  items=[];parts=[];pops=[];stack=[];tray.x=W/2;tray.vx=0;
+  items=[];parts=[];pops=[];stack=[];shelves=0;fridges=0;totalShelves=0;tray.x=W/2;tray.vx=0;
   state='play';$('btn').textContent='↻ RESTART';hud();
 }
 function gameOver(){
@@ -148,14 +149,15 @@ function gameOver(){
   $('best').textContent=best;$('btn').textContent='▶ ONE MORE TRY';
   burst(tray.x,H-90,'#f472b6',26);beep(140,0.35,'sawtooth',0.07);setTimeout(()=>beep(90,0.4,'sawtooth',0.06),120);
 }
-function hud(){$('score').textContent=score;$('combo').textContent='x'+(1+Math.floor(combo/5));$('lives').textContent=Math.max(0,lives);}
+function multFor(c){return Math.min(8,1+Math.floor(c/5));}
+function hud(){$('score').textContent=score;$('combo').textContent='x'+multFor(combo);$('lives').textContent=Math.max(0,lives);}
 // ---------- update ----------
 function update(dt){
   time+=dt;spawnT-=dt;
-  const spawnRate=Math.max(0.42,0.95-time*0.011);
+  const spawnRate=Math.max(0.36,0.95-time*0.011-fridges*0.04); // craft-2: each FULL FRIDGE speeds the fridge up
   if(spawnT<=0){spawn();spawnT=spawnRate*(0.7+Math.random()*0.6);}
   // quake twist: first at 10s, then every ~13s, escalating
-  if(time>=nextQuake){quakeT=2.6;invertT=2.6;nextQuake=time+13;shake=14;wobble=Math.min(96,wobble+16);popup(W/2,120,'🌍 QUAKE! FLIPPED!','#f472b6');beep(70,0.3,'sawtooth',0.08);}
+  if(time>=nextQuake){quakeT=2.6;invertT=2.6;nextQuake=time+13;shake=14;wobble=Math.min(100,wobble+16);popup(W/2,120,'🌍 QUAKE! FLIPPED!','#f472b6');beep(70,0.3,'sawtooth',0.08);}
   if(quakeT>0)quakeT-=dt; if(invertT>0)invertT-=dt; if(slipT>0)slipT-=dt;
   if(time>25&&Math.random()<dt*0.25)flickerT=0.55;
   if(flickerT>0)flickerT-=dt;
@@ -171,7 +173,7 @@ function update(dt){
   tray.x=Math.max(tray.w/2,Math.min(W-tray.w/2,tray.x));
   if(tray.squash>0)tray.squash-=dt*5;
   // wobble decays slowly; tall stack wobbles more
-  wobble=Math.max(0,wobble-dt*(stack.length>7?2.2:4.5));
+  wobble=Math.max(0,wobble-dt*(stack.length>7?1.4:3.0)); // craft-2: slower calm-down so a tall/greedy stack can actually topple (increments ~3.5/s vs old decay 4.5/s = topple unreachable in practice too)
   if(wobble>=100){popup(tray.x,H-170,'💥 TOPPLED!','#f87171');gameOver();return;}
   const stackTopY=H-64-stack.length*17;
   const sway=Math.sin(time*3.1)*(wobble*0.22);
@@ -188,7 +190,7 @@ function update(dt){
       // missed
       if(it.kind==='good'||it.kind==='pie'){
         if(Math.abs(it.x-tray.x)<tray.w/2+44)popup(it.x,H-120,'SO CLOSE!','#facc15');
-        combo=0;wobble=Math.min(96,wobble+5);burst(it.x,H-8,'#64748b',6);
+        combo=0;wobble=Math.min(100,wobble+5);burst(it.x,H-8,'#64748b',6);
       }
       if(it.kind==='milk')popup(it.x,H-120,'DODGED! 😤','#4ade80');
       items.splice(i,1);
@@ -202,7 +204,7 @@ function update(dt){
 }
 function catchItem(it){
   tray.squash=1;
-  const mult=1+Math.floor(combo/5);
+  const mult=multFor(combo);
   if(it.kind==='good'){
     combo++;bestCombo=Math.max(bestCombo,combo);
     const pts=10*mult;score+=pts;stack.push('good');
@@ -213,18 +215,23 @@ function catchItem(it){
     popup(it.x,it.y-14,'⭐ GOLDEN +'+pts,'#facc15');burst(it.x,it.y,'#facc15',20);beep(880,0.14,'triangle',0.07);
   }else if(it.kind==='mystery'){
     if(Math.random()<0.6){const pts=30*mult;score+=pts;stack.push('good');popup(it.x,it.y-14,'🎁 +'+pts,'#e2e8f0');burst(it.x,it.y,'#e2e8f0',12);beep(700,0.1,'triangle',0.06);}
-    else{wobble=Math.min(96,wobble+26);popup(it.x,it.y-14,'🤢 MYSTERY MEAT!','#c084fc');burst(it.x,it.y,'#c084fc',14);beep(180,0.16,'sawtooth',0.06);shake=9;}
+    else{wobble=Math.min(100,wobble+26);popup(it.x,it.y-14,'🤢 MYSTERY MEAT!','#c084fc');burst(it.x,it.y,'#c084fc',14);beep(180,0.16,'sawtooth',0.06);shake=9;}
   }else if(it.kind==='jelly'){
-    slipT=3.2;wobble=Math.min(96,wobble+13);stack.push('jelly');
+    slipT=3.2;wobble=Math.min(100,wobble+13);stack.push('jelly');
     const pts=15*mult;score+=pts;combo++;
     popup(it.x,it.y-14,'🫨 SLIPPERY! +'+pts,'#c084fc');burst(it.x,it.y,'#a855f7',12);beep(300,0.12,'sine',0.07);
   }else if(it.kind==='milk'){
-    lives--;combo=0;shake=13;wobble=Math.min(96,wobble+10);
+    lives--;combo=0;shake=13;wobble=Math.min(100,wobble+10);
     if(stack.length)stack.pop();
     popup(it.x,it.y-14,'🤮 SPOILED!','#f87171');burst(it.x,it.y,'#f87171',18);beep(120,0.22,'sawtooth',0.08);
     if(lives<=0){gameOver();return;}
   }
-  if(stack.length>11){stack.splice(0,stack.length-11);score+=25;popup(tray.x,H-190,'🧊 SHELF CLEARED +25','#4ade80');}
+  if(wobble>=100){popup(tray.x,H-170,'💥 TOPPLED!','#f87171');gameOver();return;} // craft-2: topple fires the moment the meter crosses (was only checked next frame - milk in the same frame always stole the kill)
+  if(stack.length>11){ // craft-2: a packed shelf is packed AWAY (was: splice left 11/12 items - popup lied, and every later catch re-farmed +25)
+    stack=[];shelves++;totalShelves++;wobble=Math.max(0,wobble-15);
+    if(shelves>=3){shelves=0;fridges++;score+=300;popup(tray.x,H-190,'🎉 FRIDGE FULL! +300','#facc15');burst(tray.x,H-140,'#facc15',26);beep(990,0.22,'triangle',0.08);setTimeout(()=>beep(1320,0.25,'triangle',0.07),110);}
+    else{score+=25;popup(tray.x,H-190,'🧊 SHELF PACKED +25','#4ade80');beep(760,0.1,'triangle',0.05);}
+  }
 }
 // ---------- draw ----------
 function face(x,y,r,eyes,mouth,color){
@@ -315,6 +322,7 @@ function draw(){
   ctx.fillStyle='rgba(255,255,255,0.14)';ctx.fillRect(14,H-26,150,9);
   ctx.fillStyle=wobble>70?'#ef4444':(wobble>40?'#facc15':'#4ade80');ctx.fillRect(14,H-26,150*Math.min(1,wobble/100),9);
   ctx.fillStyle='#e2e8f0';ctx.font='bold 10px Nunito,Arial,sans-serif';ctx.fillText('WOBBLE',14,H-31);
+  ctx.textAlign='right';ctx.fillStyle='#a5f3fc';ctx.fillText('🧊 SHELF '+(shelves+1)+'/3 · STACK '+stack.length+'/12'+(fridges?' · FRIDGES ×'+fridges:''),W-14,H-31);ctx.textAlign='left';
   // invert warning
   if(invertT>0){ctx.fillStyle='#f472b6';ctx.font='bold 17px Nunito,Arial,sans-serif';ctx.textAlign='center';ctx.fillText('🙃 CONTROLS FLIPPED!',W/2,58);ctx.textAlign='left';}
   // particles & popups
@@ -329,6 +337,7 @@ function draw(){
     ctx.font='17px Nunito,Arial,sans-serif';ctx.fillStyle='#a5f3fc';ctx.fillText('Catch the glowing leftovers.',W/2,282);
     ctx.fillStyle='#fca5a5';ctx.fillText('Never catch the angry milk. 😤',W/2,308);
     ctx.fillStyle='#c084fc';ctx.fillText('At 10s the fridge QUAKES…',W/2,334);
+    ctx.fillStyle='#4ade80';ctx.font='16px Nunito,Arial,sans-serif';ctx.fillText('Pack 12 high = a shelf. 3 shelves = FULL FRIDGE!',W/2,360);
     ctx.fillStyle='#facc15';ctx.font='bold 19px Nunito,Arial,sans-serif';ctx.fillText('TAP TO START',W/2,392);ctx.textAlign='left';
   }
   if(state==='over'){
@@ -336,9 +345,10 @@ function draw(){
     ctx.textAlign='center';ctx.fillStyle='#f472b6';ctx.font='bold 32px Nunito,Arial,sans-serif';ctx.fillText('💥 FRIDGE DOWN!',W/2,222);
     ctx.fillStyle='#fff';ctx.font='bold 21px Nunito,Arial,sans-serif';ctx.fillText(failLine,W/2,262);
     ctx.fillStyle='#a5f3fc';ctx.font='18px Nunito,Arial,sans-serif';
-    ctx.fillText('Score: '+score+'  ·  Best combo: x'+(1+Math.floor(bestCombo/5)),W/2,300);
+    ctx.fillText('Score: '+score+'  ·  Best combo: x'+multFor(bestCombo),W/2,300);
     ctx.fillStyle='#facc15';ctx.font='bold 19px Nunito,Arial,sans-serif';ctx.fillText('Rank: '+rankFor(score),W/2,330);
-    ctx.fillStyle='#e2e8f0';ctx.font='15px Nunito,Arial,sans-serif';ctx.fillText('Tap COPY RESULT, then ONE MORE TRY',W/2,366);ctx.textAlign='left';
+    ctx.fillStyle='#4ade80';ctx.font='16px Nunito,Arial,sans-serif';ctx.fillText('🧊 Shelves packed: '+totalShelves+(fridges?'  ·  🎉 Full fridges: '+fridges:''),W/2,358);
+    ctx.fillStyle='#e2e8f0';ctx.font='15px Nunito,Arial,sans-serif';ctx.fillText('Tap COPY RESULT, then ONE MORE TRY',W/2,388);ctx.textAlign='left';
     if(!document.getElementById('copyBtn')){
       const b=document.createElement('button');b.id='copyBtn';b.textContent='📋 COPY RESULT';
       b.onclick=()=>{const txt='🧊 I scored '+score+' in FRIDGE TETRIS! Rank: '+rankFor(score)+'. "'+failLine+'" Play: https://tuannx.github.io/daily-mini-games/games/fridge-tetris.html';if(navigator.clipboard)navigator.clipboard.writeText(txt);b.textContent='✅ COPIED!';setTimeout(()=>b.textContent='📋 COPY RESULT',1400);};
