@@ -104,6 +104,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     <div class="chip"><span>Score</span><b id="score">0</b></div>
     <div class="chip"><span>Eaten 🍎</span><b id="eaten">0</b></div>
     <div class="chip"><span>Combo</span><b id="combo">×1</b></div>
+    <div class="chip"><span>Goal 🎯</span><b id="goal">0/25</b></div>
     <div class="chip"><span>Best</span><b id="best">0</b></div>
   </div>
   <div class="stage">
@@ -131,7 +132,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
 (() => {
   const cvs=document.getElementById('game'),ctx=cvs.getContext('2d');
   const W=cvs.width,H=cvs.height,CELL=30,COLS=W/CELL,ROWS=H/CELL;
-  const scoreEl=document.getElementById('score'),eatenEl=document.getElementById('eaten'),comboEl=document.getElementById('combo'),bestEl=document.getElementById('best');
+  const scoreEl=document.getElementById('score'),eatenEl=document.getElementById('eaten'),comboEl=document.getElementById('combo'),bestEl=document.getElementById('best'),goalEl=document.getElementById('goal');
   const startOverlay=document.getElementById('startOverlay'),overOverlay=document.getElementById('overOverlay');
   const KEY='snake-food-runs-best'; let best=+(localStorage.getItem(KEY)||0); bestEl.textContent=best;
   let AC=null;
@@ -142,24 +143,27 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   const sDie=()=>beep(220,0.4,'sawtooth',0.09,40);
   const sRevenge=()=>{beep(180,0.2,'sawtooth',0.08,320);};
   const FAILS=["The apple is posting this L.","Your snack outran you. Embarrassing.","Predator? More like prey.","The food unionized. You lost.","Outsmarted by fruit. Clip it."];
-  const RANKS=[[0,"Snack Rookie"],[150,"Apple Chaser"],[400,"Fruit Predator"],[800,"Apex Snacker"],[1400,"Food's Nightmare"]];
+  const RANKS=[[0,"Snack Rookie"],[150,"Apple Chaser"],[500,"Fruit Predator"],[1200,"Apex Snacker"],[2500,"Food's Nightmare"],[6500,"Apple Nemesis"]];
+  const GOALS=[25,50,100],GOALBONUS=[500,1000,2000];
   function rankFor(s){let r=RANKS[0][1];for(const[m,n]of RANKS)if(s>=m)r=n;return r;}
   let running=false,paused=false,raf=0,last=0,tickAcc=0;
   let snake,dir,nextDir,food,gold,rocks,particles,popups,stars,tufts;
-  let score,eaten,combo,comboT,elapsed,speedMs,revengeT,revenge,hunterT,shake,dead;
+  let score,eaten,combo,comboT,elapsed,speedMs,revengeT,revenge,hunterT,shake,dead,goalIdx;
+  let runSeq=0;
   function say(t,x,y,c,big){popups.push({text:t,x,y,life:1,color:c||'#fff',big:!!big});}
   function burst(x,y,c,n){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.8)*6,life:22+Math.random()*18,color:c,r:2+Math.random()*3});}
+  function checkGoal(hx,hy){goalEl.textContent=eaten+'/'+(goalIdx<GOALS.length?GOALS[goalIdx]:'\u2605');if(goalIdx<GOALS.length&&eaten>=GOALS[goalIdx]){const bonus=GOALBONUS[goalIdx];score+=bonus;say('\u{1F3AF} GOAL! +'+bonus,hx*CELL+15,hy*CELL-34,'#facc15',true);burst(hx*CELL+15,hy*CELL+15,'#facc15',22);sGold();goalIdx++;goalEl.textContent=eaten+'/'+(goalIdx<GOALS.length?GOALS[goalIdx]:'\u2605');}}
   function randCell(){return{x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)};}
   function cellFree(c){if(snake.some(s=>s.x===c.x&&s.y===c.y))return false;if(rocks.some(r=>r.x===c.x&&r.y===c.y))return false;return true;}
   function placeFood(isGold){let c,tries=0;do{c=randCell();tries++;}while(!cellFree(c)&&tries<60);const o={...c,px:c.x*CELL+CELL/2,py:c.y*CELL+CELL/2,legPhase:Math.random()*6,face:'😏',gold:!!isGold};return o;}
   function makeBg(){stars=[];for(let i=0;i<40;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2,tw:Math.random()*6});tufts=[];for(let i=0;i<22;i++)tufts.push({x:Math.random()*W,y:Math.random()*H,s:0.7+Math.random()*0.7,face:i%7===0?'😴':'🌿'});}
   function reset(){
     snake=[{x:10,y:9},{x:9,y:9},{x:8,y:9}];dir={x:1,y:0};nextDir={x:1,y:0};
-    score=0;eaten=0;combo=1;comboT=0;elapsed=0;speedMs=135;revengeT=11;revenge=0;hunterT=0;shake=0;dead=false;
-    rocks=[];for(let i=0;i<3;i++){let c=randCell();if(Math.abs(c.x-10)>4)rocks.push({...c,face:'😠',wob:Math.random()*6});}
+    score=0;eaten=0;combo=1;comboT=0;elapsed=0;speedMs=135;revengeT=11;revenge=0;hunterT=0;shake=0;dead=false;goalIdx=0;runSeq++;
+    rocks=[];for(let i=0;i<3;i++){let c=null;for(let t=0;t<80;t++){const cand=randCell();if(Math.abs(cand.x-10)>4&&Math.abs(cand.y-9)>2&&!rocks.some(r=>r.x===cand.x&&r.y===cand.y)){c=cand;break;}}if(c)rocks.push({...c,face:'😠',wob:Math.random()*6});}
     food=placeFood(false);gold=null;particles=[];popups=[];
-    setTimeout(()=>{gold=placeFood(true);},4000);
-    makeBg();scoreEl.textContent='0';eatenEl.textContent='0';comboEl.textContent='×1';
+    const rid=runSeq;setTimeout(()=>{if(rid===runSeq&&running&&!gold)gold=placeFood(true);},4000);
+    makeBg();scoreEl.textContent='0';eatenEl.textContent='0';comboEl.textContent='×1';goalEl.textContent='0/'+GOALS[0];
   }
   function gameOver(){
     if(dead)return;dead=true;sDie();burst(snake[0].x*CELL+15,snake[0].y*CELL+15,'#f87171',26);
@@ -188,30 +192,34 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     dir=nextDir;
     const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
     if(head.x<0||head.y<0||head.x>=COLS||head.y>=ROWS){gameOver();return;}
-    if(snake.some(s=>s.x===head.x&&s.y===head.y)){gameOver();return;}
+    const willEat=(food.x===head.x&&food.y===head.y)||(gold&&gold.x===head.x&&gold.y===head.y);
+    if((willEat?snake:snake.slice(0,-1)).some(s=>s.x===head.x&&s.y===head.y)){gameOver();return;}
     if(rocks.some(r=>r.x===head.x&&r.y===head.y)){gameOver();say('ROCK WINS!',head.x*CELL+15,head.y*CELL,'#f87171',true);return;}
     // near-miss rock
-    if(rocks.some(r=>Math.abs(r.x-head.x)+Math.abs(r.y-head.y)===1)){say('SO CLOSE!',head.x*CELL+15,head.y*CELL-8,'#facc15',false);score+=5*combo;sNear();}
+    const nearRock=rocks.find(r=>Math.abs(r.x-head.x)+Math.abs(r.y-head.y)===1&&!(r.nearCd>0));
+    if(nearRock){nearRock.nearCd=1.2;say('SO CLOSE!',head.x*CELL+15,head.y*CELL-8,'#facc15',false);score+=5*combo;sNear();}
     snake.unshift(head);
     let ate=false;
     // revenge bite: if hunting food touches head cell after move, snake loses a chunk
-    if(revenge>0&&food.x===head.x&&food.y===head.y){snake.splice(Math.max(3,snake.length-2));score=Math.max(0,score-30);say('IT BIT YOU!',head.x*CELL+15,head.y*CELL,'#f472b6',true);shake=8;food=placeFood(false);revenge=0;}
+    if(revenge>0&&food.x===head.x&&food.y===head.y){snake.splice(Math.max(3,snake.length-2));score=Math.max(0,score-30);say('IT BIT YOU!',head.x*CELL+15,head.y*CELL,'#f472b6',true);shake=8;food=placeFood(false);revenge=0;revengeT=14;}
     else if(food.x===head.x&&food.y===head.y){
       ate=true;eaten++;combo=comboT>0?Math.min(9,combo+1):1;comboT=3500;comboEl.textContent='×'+combo;eatenEl.textContent=eaten;
       const pts=25*combo;score+=pts;sEat();say('GOTCHA! +'+pts,head.x*CELL+15,head.y*CELL-8,'#4ade80',false);burst(head.x*CELL+15,head.y*CELL+15,'#4ade80',14);
-      food=placeFood(false);
-      if(eaten%5===0){let c=randCell();if(cellFree(c))rocks.push({...c,face:'😠',wob:0});say('MORE ROCKS!',W/2,60,'#f87171',true);}
+      food=placeFood(false);checkGoal(head.x,head.y);
+      if(eaten%5===0){let c=null;for(let t=0;t<60;t++){const cand=randCell();if(cellFree(cand)&&Math.abs(cand.x-head.x)+Math.abs(cand.y-head.y)>=5){c=cand;break;}}if(c)rocks.push({...c,face:'😠',wob:0});say('MORE ROCKS!',W/2,60,'#f87171',true);}
     }
-    if(gold&&gold.x===head.x&&gold.y===head.y){ate=true;eaten++;const pts=100*combo;score+=pts;sGold();say('GOLDEN! +'+pts,head.x*CELL+15,head.y*CELL-8,'#facc15',true);burst(head.x*CELL+15,head.y*CELL+15,'#facc15',26);gold=null;setTimeout(()=>{if(running)gold=placeFood(true);},7000+Math.random()*4000);}
+    if(gold&&gold.x===head.x&&gold.y===head.y){ate=true;eaten++;const pts=100*combo;score+=pts;sGold();say('GOLDEN! +'+pts,head.x*CELL+15,head.y*CELL-8,'#facc15',true);burst(head.x*CELL+15,head.y*CELL+15,'#facc15',26);gold=null;checkGoal(head.x,head.y);setTimeout(()=>{if(running)gold=placeFood(true);},7000+Math.random()*4000);}
     if(!ate)snake.pop();
     // food moves every step (gold slower)
     moveFood(food,false); if(gold&&Math.random()<0.55)moveFood(gold,true);
+    if(revenge>0&&food.x===snake[0].x&&food.y===snake[0].y){snake.splice(Math.max(3,snake.length-2));score=Math.max(0,score-30);say('IT BIT YOU!',snake[0].x*CELL+15,snake[0].y*CELL,'#f472b6',true);shake=8;food=placeFood(false);revenge=0;revengeT=14;}
     // revenge timer
-    if(revenge>0){revenge-=speedMs/1000;hunterT-=speedMs/1000;}
+    if(revenge>0){revenge-=speedMs/1000;hunterT-=speedMs/1000;if(revenge<=0){revenge=0;revengeT=14;}}
   }
   function loop(now){if(!running){draw();return;}const dt=Math.min(40,now-last);last=now;if(!paused){elapsed+=dt/1000;tickAcc+=dt;
       speedMs=Math.max(78,135-elapsed*0.55);
       if(comboT>0){comboT-=dt;if(comboT<=0){combo=1;comboEl.textContent='×1';}}
+      for(const r of rocks)if(r.nearCd>0)r.nearCd-=dt/1000;
       if(revengeT>0&&revenge<=0){revengeT-=dt/1000;if(revengeT<=0){revenge=4.5;sRevenge();say('REVENGE MODE!',W/2,70,'#f472b6',true);shake=6;}}
       while(tickAcc>=speedMs){tickAcc-=speedMs;step();if(dead)break;}
       particles=particles.filter(p=>(p.life-=dt/16)>0);particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.12;});
