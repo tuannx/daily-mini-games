@@ -101,6 +101,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   <div class="hud">
     <div class="chip"><span>Score</span><b id="score">0</b></div>
     <div class="chip"><span>Caught 🍿</span><b id="caught">0</b></div>
+    <div class="chip"><span>Bucket 🪣</span><b id="bucket">0/25</b></div>
     <div class="chip"><span>Combo</span><b id="combo">×1</b></div>
     <div class="chip"><span>Lives</span><b id="lives">❤❤❤</b></div>
     <div class="chip"><span>Best</span><b id="best">0</b></div>
@@ -109,7 +110,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     <canvas id="game" width="960" height="540" aria-label="Popcorn Panic — Daily Mini-Game #10 game area"></canvas>
     <div class="overlay" id="startOverlay">
       <h2>THE CORN FIGHTS BACK. 🍿💥</h2>
-      <p>Catch the glowing pops. Dodge the angry red ones.</p>
+      <p>Catch the glowing pops. Dodge the angry red ones.<br>Fill the bucket (25 catches) for +150 — but 4 misses in a row burns a ❤.</p>
       <div><button class="btn" id="startBtn">▶ Start popping</button></div>
       <div class="keys"><kbd>←</kbd><kbd>→</kbd> / mouse / touch move bowl · <kbd>P</kbd> pause · <kbd>R</kbd> restart</div>
     </div>
@@ -126,7 +127,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
 (() => {
   const cvs = document.getElementById('game'), ctx = cvs.getContext('2d');
   const W = cvs.width, H = cvs.height;
-  const scoreEl = document.getElementById('score'), caughtEl = document.getElementById('caught'),
+  const scoreEl = document.getElementById('score'), caughtEl = document.getElementById('caught'), bucketEl = document.getElementById('bucket'),
     comboEl = document.getElementById('combo'), livesEl = document.getElementById('lives'), bestEl = document.getElementById('best');
   const startOverlay = document.getElementById('startOverlay'), overOverlay = document.getElementById('overOverlay');
   const KEY = 'popcorn-panic-best'; let best = +(localStorage.getItem(KEY) || 0); bestEl.textContent = best;
@@ -142,15 +143,27 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   // ---- state ----
   let running = false, paused = false, over = false;
   let score = 0, caught = 0, lives = 3, combo = 1, comboTimer = 0;
+  let bucket = 0, bucketGoal = 25, buckets = 0, missStreak = 0; // CRAFT-2: finite sub-goal + miss pressure
   let t = 0, spawnTimer = 0, flipTimer = 14, flipped = 0, level = 1;
   let popups = [], particles = [], flames = [];
-  const bowl = { x: W / 2, w: 130, h: 34, y: H - 60, vx: 0, squash: 0, tilt: 0 };
+  // CRAFT-2 FIX (2027-01-01): bowl.y was H-60=480, but items are removed at y>H-100=440
+  // ("hit the pan") while the catch band sits at (bowl.y-12, bowl.y+26)=(468,506) — every
+  // item was deleted at 440 BEFORE it could ever reach the band. Bots on the original:
+  // greedy/random/smart/idle all scored 0, caught 0, and no run ever ended (bombs were
+  // uncatchable too, so lives never dropped). Bowl now sits ON the pan (y=H-110=430):
+  // catch band (418,456) straddles the pan line 440, catch is checked before the miss
+  // removal in the same filter pass, so a falling item over the bowl is caught first.
+  const bowl = { x: W / 2, w: 130, h: 34, y: H - 110, vx: 0, squash: 0, tilt: 0 };
   let items = []; // {x,y,vx,vy,type:'pop'|'bomb'|'gold',rot,vr,squash}
   let kernels = []; // heating on the pan {x,heat,shake}
   const keysDown = {};
   let pointerX = null;
 
-  const RANKS = [[0, 'RAW KERNEL'], [60, 'WARM-UP ACT'], [150, 'POP STAR'], [300, 'BUTTER ROYALTY'], [500, 'KERNEL COLONEL'], [800, 'POPCORN DEITY']];
+  // CRAFT-2 rank recalibration from measured bot play (was COLONEL 500 / DEITY 800 back when
+  // scoring was impossible and thresholds were guesses): the smart bot hit DEITY in 76.5s,
+  // too fast for the top title — DEITY now 1200 (~2x the smart bot's 60s pace, against a
+  // bomb rate that climbs to 30.5%), COLONEL 650. Lower ranks verified sane (greedy 290-460).
+  const RANKS = [[0, 'RAW KERNEL'], [60, 'WARM-UP ACT'], [150, 'POP STAR'], [300, 'BUTTER ROYALTY'], [650, 'KERNEL COLONEL'], [1200, 'POPCORN DEITY']];
   const FAIL_LINES = ['The kernels are celebrating.', 'You got out-popped by corn.', 'The pan sends its regards.', 'Butter could not save you.', 'Somewhere, a kernel brags about this.'];
   const POP_WORDS = ['POP!', 'NICE!', 'SNACKED!', 'BUTTERY!'];
 
@@ -158,15 +171,16 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
 
   function reset() {
     score = 0; caught = 0; lives = 3; combo = 1; comboTimer = 0;
+    bucket = 0; bucketGoal = 25; buckets = 0; missStreak = 0;
     t = 0; spawnTimer = 0.4; flipTimer = 12; flipped = 0; level = 1;
-    popups = []; particles = []; items = []; kernels = [];
+    popups = []; particles = []; items = []; kernels = []; flames = []; // flames too: was +14 leaked per restart
     bowl.x = W / 2; bowl.squash = 0;
     over = false;
     for (let i = 0; i < 14; i++) flames.push({ x: Math.random() * W, p: Math.random() * 6.28 });
     syncHud();
   }
   function syncHud() {
-    scoreEl.textContent = score; caughtEl.textContent = caught;
+    scoreEl.textContent = score; caughtEl.textContent = caught; bucketEl.textContent = bucket + '/' + bucketGoal;
     comboEl.textContent = '×' + combo;
     livesEl.textContent = '❤'.repeat(Math.max(0, lives)) || '💀';
     if (score > best) { best = score; bestEl.textContent = best; localStorage.setItem(KEY, best); }
@@ -194,7 +208,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     over = true; running = false; sBoom();
     burst(bowl.x, bowl.y, '#f87171', 40); burst(bowl.x, bowl.y, '#fde68a', 30);
     document.getElementById('overTitle').textContent = 'FULLY POPPED. 🍿';
-    document.getElementById('finalScore').textContent = 'Score: ' + score + ' · ' + caught + ' caught · Rank: ' + rank();
+    document.getElementById('finalScore').textContent = 'Score: ' + score + ' · ' + caught + ' caught · 🪣×' + buckets + ' buckets · Rank: ' + rank();
     document.getElementById('overJoke').textContent = FAIL_LINES[Math.floor(Math.random() * FAIL_LINES.length)];
     overOverlay.classList.remove('hidden');
     syncHud();
@@ -267,12 +281,20 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
       const inX = Math.abs(it.x - bowl.x) < bowl.w / 2;
       if (it.vy > 0 && inX && it.y > topY - 12 && it.y < bowl.y + 26) {
         if (it.type === 'bomb') {
-          lives--; combo = 1; bowl.squash = 1; sBoom();
+          lives--; combo = 1; missStreak = 0; bowl.squash = 1; sBoom();
           burst(it.x, it.y, '#f87171', 26); popup(it.x, it.y - 30, 'OUCH!', '#f87171');
           syncHud(); if (lives <= 0) { endGame(); } return false;
         }
         const pts = it.type === 'gold' ? 50 : 10;
         score += pts * combo; caught++;
+        // CRAFT-2: every catch fills the bucket — a finite, visible sub-goal inside the run.
+        // Full bucket banks +150 and the next one asks +10 more catches (25/35/45...).
+        bucket++; missStreak = 0;
+        if (bucket >= bucketGoal) {
+          buckets++; score += 150; bucket = 0; bucketGoal += 10;
+          popup(bowl.x, bowl.y - 110, 'BUCKET FULL! +150', '#4ade80'); sGold();
+          burst(bowl.x, bowl.y - 30, '#4ade80', 22);
+        }
         if (it.type === 'gold') { sGold(); popup(it.x, it.y - 30, 'GOLDEN!', '#fde047'); burst(it.x, it.y, '#fde047', 18); }
         else { sCatch(); popup(it.x, it.y - 30, POP_WORDS[Math.floor(Math.random() * POP_WORDS.length)], '#fde68a'); }
         bowl.squash = 0.7;
@@ -281,7 +303,20 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
         syncHud(); return false;
       }
       if (it.y > H - 100) { // hit the pan
-        if (it.type === 'pop' || it.type === 'gold') { popup(it.x, H - 130, 'SO CLOSE!', '#94a3b8'); combo = 1; syncHud(); }
+        if (it.type === 'pop' || it.type === 'gold') {
+          popup(it.x, H - 130, 'SO CLOSE!', '#94a3b8'); combo = 1;
+          // CRAFT-2: misses used to cost nothing, so standing still was unloseable-by-omission
+          // and chasing was the only risky strategy. 4 misses IN A ROW (any catch resets the
+          // streak) now burns 1 life — pressure on passive play, forgiveness for active play.
+          missStreak++;
+          if (missStreak >= 4) {
+            missStreak = 0; lives--;
+            popup(it.x, H - 170, 'BURNT! -1 ❤', '#f87171'); sBoom();
+            burst(it.x, H - 100, '#f87171', 16);
+            if (lives <= 0) { syncHud(); endGame(); return false; }
+          }
+          syncHud();
+        }
         burst(it.x, H - 100, it.type === 'bomb' ? '#f87171' : '#78716c', 8);
         if (it.type === 'bomb') sPop();
         return false;
@@ -393,6 +428,11 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     ctx.fillText(flipped > 0 ? 'PAN FLIPPED!' : 'CATCH THE GLOW!', W / 2, 34);
     ctx.fillStyle = '#94a3b8'; ctx.font = '600 15px Nunito,Arial,sans-serif';
     ctx.fillText(rank() + ' · Lv ' + level, W / 2, 58);
+    // CRAFT-2: distance-to-goal, always on screen (goal-gradient) + burn warning state
+    ctx.font = '700 15px Nunito,Arial,sans-serif';
+    ctx.fillStyle = bucket / bucketGoal >= 0.8 ? '#fde047' : '#a7f3d0';
+    ctx.fillText('🪣 BUCKET ' + bucket + '/' + bucketGoal + (buckets ? ' · ×' + buckets + ' FILLED' : ''), W / 2, 82);
+    if (missStreak >= 2) { ctx.fillStyle = '#fca5a5'; ctx.fillText('🔥 ' + missStreak + ' MISSES IN A ROW — ' + (4 - missStreak) + ' MORE BURNS A ❤', W / 2, 104); }
     if (paused) { ctx.fillStyle = '#fff'; ctx.font = '40px "Luckiest Guy","Arial Black",sans-serif'; ctx.fillText('PAUSED', W / 2, H / 2); }
 
     // popups
