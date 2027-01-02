@@ -113,7 +113,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
       <h2>GRAVITY IS DRUNK. TAP TO FLIP. 🥴</h2>
       <p>Gravity flips whenever it wants. So do the planets, socks &amp; satellites. <b>Tap / Space</b> to flip yourself. Dodge everything. Grab the socks. Trust nothing.</p>
       <div><button class="btn" id="startBtn">▶ Start falling</button></div>
-      <div class="keys">Tap / Click / <kbd>Space</kbd> flip gravity · <kbd>P</kbd> pause · <kbd>R</kbd> restart</div>
+      <div class="keys">Tap / Click / <kbd>Space</kbd> flip gravity · <kbd>P</kbd> pause · <kbd>R</kbd> restart · <kbd>M</kbd> mute</div>
     </div>
     <div class="overlay hidden" id="overOverlay">
       <h2 id="overTitle">GRAVITY WINS. 🥴</h2>
@@ -144,6 +144,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
 
   let AC = null;
   function beep(freq, dur, type, vol, slide) {
+    if (muted) return;
     try {
       AC = AC || new (window.AudioContext || window.webkitAudioContext)();
       const o = AC.createOscillator(), g = AC.createGain();
@@ -180,6 +181,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   let running = false, paused = false, raf = 0, last = 0;
   let score, socks, combo, comboT, elapsed, speed, shake, tilt;
   let gravDir, nextAuto, warnT, warnFake, warned;
+  let rankTeased, muted = false;
   let player, obstacles, pickups, particles, popups, stars, bgPlanets;
   let spawnT, sockT;
 
@@ -199,6 +201,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     score = 0; socks = 0; combo = 1; comboT = 0; elapsed = 0;
     speed = 4.4; shake = 0; tilt = 0;
     gravDir = 1; nextAuto = 4.2; warnT = 0; warnFake = false; warned = false;
+    rankTeased = -1;
     player = { x: 160, y: FLOOR - 27, vy: 0, r: 22, rot: 0, spin: 0, face: '😀', faceT: 0, squash: 0, grounded: true };
     obstacles = []; pickups = []; particles = []; popups = [];
     spawnT = 0.9; sockT = 0.4;
@@ -241,7 +244,16 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
   }
   function spawnSock() {
     const gold = Math.random() < 0.12;
-    pickups.push({ x: W + 40, y: 90 + Math.random()*(H-180), r: gold ? 17 : 14, gold, rot: Math.random()*6, taken: false });
+    // Spawn lanes (per-game craft 2): uniform y made socks nearly uncollectable —
+    // a grounded player (y=474 floor / y=66 ceiling, pickup reach 38px) could only
+    // touch ~8% of spawns. Lanes: 45% surface bands (grounded grabs), 35% mid
+    // (transit grabs), 20% anywhere (the original chaos).
+    const roll = Math.random();
+    let y;
+    if (roll < 0.45) y = Math.random() < 0.5 ? 434 + Math.random()*18 : 88 + Math.random()*18;
+    else if (roll < 0.8) y = 180 + Math.random()*180;
+    else y = 90 + Math.random()*(H-180);
+    pickups.push({ x: W + 40, y, r: gold ? 17 : 14, gold, rot: Math.random()*6, taken: false });
   }
 
   function gameOver() {
@@ -249,7 +261,9 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     const finalScore = Math.floor(score);
     if (finalScore > best) { best = finalScore; localStorage.setItem(KEY, best); bestEl.textContent = best; }
     document.getElementById('overTitle').textContent = 'GRAVITY WINS. 🥴';
-    document.getElementById('finalScore').textContent = 'Score: ' + finalScore + ' · Socks: ' + socks + ' · Rank: ' + rankFor(finalScore) + ' · Best: ' + best;
+    let nextLine = '';
+    for (const [m, n] of RANKS) if (finalScore < m) { nextLine = ' · Next rank: ' + n + ' at ' + m; break; }
+    document.getElementById('finalScore').textContent = 'Score: ' + finalScore + ' · Socks: ' + socks + ' · Rank: ' + rankFor(finalScore) + ' · Best: ' + best + nextLine;
     document.getElementById('overJoke').textContent = FAIL_LINES[Math.floor(Math.random()*FAIL_LINES.length)];
     overOverlay.classList.remove('hidden');
     burst(player.x, player.y, '#f472b6', 42); sHit();
@@ -277,6 +291,13 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     score += speed * 0.32 * f + (combo > 1 ? 0.2 * f : 0);
     scoreEl.textContent = Math.floor(score);
     if (comboT > 0) { comboT -= dtMs; if (comboT <= 0) combo = 1; }
+    // goal-gradient tease (per-game craft 2): announce once when the next rank is close
+    for (let i = 0; i < RANKS.length; i++) {
+      if (RANKS[i][0] > score) {
+        if (RANKS[i][0] - score <= 200 && rankTeased !== RANKS[i][0]) { rankTeased = RANKS[i][0]; say('ALMOST ' + RANKS[i][1].toUpperCase() + '!', W/2, 110, '#f472b6', false); }
+        break;
+      }
+    }
 
     // drunk auto-flip: warning, sometimes fake
     nextAuto -= dtMs/1000;
@@ -335,11 +356,15 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
       p.x -= speed * f; p.rot += 0.09 * f;
       if (!p.taken && Math.hypot(p.x - player.x, p.y - player.y) < p.r + player.r + 2) {
         p.taken = true; socks++;
-        combo = comboT > 0 ? Math.min(9, combo + 1) : 1; comboT = 3000;
+        combo = comboT > 0 ? Math.min(9, combo + 1) : 1; comboT = 4000;
         const pts = (p.gold ? 100 : 25) * combo;
         score += pts; socksEl.textContent = socks;
         if (p.gold) { sGold(); say('GOLD SOCK! +'+pts, p.x, p.y - 22, '#facc15', true); burst(p.x, p.y, '#facc15', 26); }
         else { sSock(); say('🧦 +'+pts, p.x, p.y - 20, '#67e8f9', false); burst(p.x, p.y, '#22d3ee', 12); }
+        // finite sub-goal (per-game craft 2): every 5th sock banks a bonus;
+        // progress pips are drawn top-right in draw(), 4th sock gets a tease.
+        if (socks % 5 === 0) { score += 150; sGold(); say('SOCK BONUS! +150', W/2, 110, '#facc15', true); burst(player.x, player.y, '#facc15', 30); }
+        else if (socks % 5 === 4) say('ONE MORE SOCK = BONUS!', W/2, 110, '#facc15', false);
       }
     }
     pickups = pickups.filter(p => !p.taken && p.x > -50);
@@ -474,6 +499,11 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     ctx.globalAlpha = 1;
     // combo indicator (visual, text-light)
     if (combo > 1) { ctx.fillStyle = '#facc15'; ctx.font = '800 19px Nunito,Arial,sans-serif'; ctx.textAlign = 'left'; ctx.fillText('COMBO ×' + combo, 16, 30); }
+    // sock-bonus progress pips (per-game craft 2): 5 sock icons top-right, lit = progress to the next +150 bonus
+    const prog = socks % 5;
+    ctx.font = '15px Nunito,Arial,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 5; i++) { ctx.globalAlpha = i < prog ? 1 : 0.28; ctx.fillText('🧦', W - 24 - (4 - i) * 26, 24); }
+    ctx.globalAlpha = 1;
     if (paused) {
       ctx.fillStyle = 'rgba(5,5,16,.6)'; ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#fff'; ctx.font = '42px "Luckiest Guy","Arial Black",sans-serif'; ctx.textAlign = 'center';
@@ -489,6 +519,7 @@ h1{background-image:linear-gradient(110deg,#e8c877 0%,#ffe9a8 22%,#f5d67b 48%,#f
     if (['Space','ArrowUp','ArrowDown'].includes(e.code)) e.preventDefault();
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown') { if (!running) start(); else doFlipInput(); }
     else if (e.code === 'KeyR') start();
+    else if (e.code === 'KeyM') { muted = !muted; say(muted ? '🔇 MUTED' : '🔊 SOUND ON', W/2, 70, '#e2e8f0', false); draw(); }
     else if (e.code === 'KeyP' && running) { paused = !paused; draw(); }
   });
 
