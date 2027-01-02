@@ -338,6 +338,7 @@ let last=performance.now();
 function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;
   if(state==='play')step(dt);
   draw();requestAnimationFrame(loop);}
+reset();
 requestAnimationFrame(loop);
 
 function startGame(){
